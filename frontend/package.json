@@ -11,6 +11,7 @@
     "typecheck:app": "tsc -p tsconfig.app.json --noEmit",
     "typecheck:tooling": "tsc -p tsconfig.node.json --noEmit",
     "typecheck:test": "tsc -p tsconfig.test.json --noEmit",
+    "test:e2e": "playwright test --config playwright.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -20,6 +21,7 @@
     "react-router-dom": "7.18.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^24.13.3",
