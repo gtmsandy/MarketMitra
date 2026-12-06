@@ -1223,3 +1223,48 @@ body { background: var(--color-bg); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+/* Phase 2 finish pass: keep dense research surfaces usable at every viewport. */
+html, body, #root { min-width: 0; }
+body { overflow-x: hidden; }
+:where(a, button, input, select):focus-visible { outline: 3px solid #8bb4ff; outline-offset: 2px; }
+.section-heading { gap: 18px; }
+.section-heading h1 { max-width: 22ch; }
+.dashboard-analytics-grid { min-width: 0; }
+.market-tables, .watchlists-layout, .screener-page { min-width: 0; }
+.data-panel { min-width: 0; }
+.data-panel__heading h2 { margin: 0; }
+.table-scroll { overscroll-behavior-inline: contain; }
+.stock-detail-page__content { min-width: 0; }
+.stock-detail-header__watchlist { display: grid; gap: 6px; min-width: 148px; }
+.stock-detail-header__watchlist .secondary-button { margin-top: 0; }
+.technical-controls__grid { align-items: center; }
+.technical-controls__grid label { min-height: 32px; }
+.technical-chart-panel { padding-top: var(--space-2); border-top: 1px solid var(--color-border); }
+.price-chart__container, .technical-chart-panel__container { min-width: 0; }
+.watchlist-search-results li > span { min-width: 0; overflow-wrap: anywhere; }
+.watchlist-search-results li > span strong { white-space: nowrap; }
+.heatmap-controls { flex-wrap: wrap; justify-content: flex-end; }
+
+@media (max-width: 760px) {
+  .section-heading { align-items: flex-start; }
+  .section-heading > p { max-width: 55ch; text-align: left; }
+  .stock-detail-chart__heading, .technical-controls__heading { align-items: flex-start; flex-direction: column; }
+  .timeframe-selector { width: 100%; overflow-x: auto; padding-bottom: 2px; }
+  .timeframe-button { flex: 0 0 auto; }
+  .stock-detail-header__watchlist { width: 100%; }
+  .watchlist-detail .data-panel__heading { flex-wrap: wrap; }
+  .heatmap-controls { justify-content: flex-start; }
+}
+
+@media (max-width: 420px) {
+  .section-heading h1 { font-size: 1.45rem; }
+  .data-panel__heading { align-items: flex-start; flex-direction: column; }
+  .data-panel__heading > :last-child { align-self: flex-start; }
+  .screener-pagination > div { width: 100%; }
+  .screener-pagination .secondary-button { flex: 1; }
+  .technical-controls__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .technical-controls__grid label { min-width: 0; }
+  .technical-controls__grid input[type="number"] { width: 48px; }
+  .heatmap-legend { gap: var(--space-2); }
+}

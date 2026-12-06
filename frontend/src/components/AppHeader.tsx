@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 
 import type { MarketOverview } from '../types/market'
@@ -31,8 +31,17 @@ function AppHeader({ overview }: AppHeaderProps) {
   const badgeClass = dataBadge === 'LIVE' ? 'market-badge--live' : 'market-badge--historical'
   const statusLabel = dataBadge === 'LIVE' ? 'Market' : 'Snapshot status'
 
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false)
+    }
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [menuOpen])
+
   return <>
-    <aside className={`app-sidebar${menuOpen ? ' app-sidebar--open' : ''}`} aria-label="MarketMitra navigation">
+    <aside id="marketmitra-sidebar" className={`app-sidebar${menuOpen ? ' app-sidebar--open' : ''}`} aria-label="MarketMitra navigation">
       <Link className="app-sidebar__brand" to="/" onClick={() => setMenuOpen(false)}>
         <span className="app-sidebar__mark" aria-hidden="true">M</span>
         <span><strong>Market</strong>Mitra<small>NEPSE RESEARCH</small></span>
@@ -47,7 +56,7 @@ function AppHeader({ overview }: AppHeaderProps) {
     </aside>
     {menuOpen && <button className="app-sidebar__scrim" aria-label="Close navigation" onClick={() => setMenuOpen(false)} />}
     <header className="app-header">
-      <button className="app-menu-toggle" type="button" aria-label="Open navigation" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>☰</button>
+      <button className="app-menu-toggle" type="button" aria-label={menuOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={menuOpen} aria-controls="marketmitra-sidebar" onClick={() => setMenuOpen((open) => !open)}>☰</button>
       <div className="app-header__identity">
         <Link className="app-header__brand" to="/" aria-label="MarketMitra dashboard">MarketMitra</Link>
         <span className="app-header__section">Investor workspace</span>

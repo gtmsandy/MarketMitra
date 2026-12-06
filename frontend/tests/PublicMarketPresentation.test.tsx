@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -100,6 +100,20 @@ describe('historical market presentation', () => {
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Watchlists' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Portfolio' })).toBeTruthy()
+  })
+
+  it('closes the responsive navigation with Escape', () => {
+    render(
+      <MemoryRouter>
+        <AppHeader overview={overview} />
+      </MemoryRouter>,
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }))
+    expect(screen.getAllByRole('button', { name: 'Close navigation' })).toHaveLength(2)
+
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Open navigation' })).toBeTruthy()
   })
 
   it('describes historical records without claiming they are database-backed', async () => {
