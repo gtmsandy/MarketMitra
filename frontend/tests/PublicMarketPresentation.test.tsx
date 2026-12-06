@@ -97,6 +97,9 @@ describe('historical market presentation', () => {
     expect(screen.getByText('Snapshot status Open')).toBeTruthy()
     expect(screen.queryByText('Market Open')).toBeNull()
     expect(screen.getByText('HISTORICAL')).toBeTruthy()
+    expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Watchlists' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Portfolio' })).toBeTruthy()
   })
 
   it('describes historical records without claiming they are database-backed', async () => {
