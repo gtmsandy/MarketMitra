@@ -90,20 +90,26 @@ jobs:
           timeout 60s python - <<'PY'
           import os
           from sqlalchemy import text
-          from sqlalchemy.engine import make_url
           from app.db.base import make_engine
+          from app.scripts.initialize_deployment import (
+              _approved_runtime_users,
+              _url_identity,
+              _verified_database_url,
+          )
 
           url = os.environ.get("DATABASE_URL", "")
-          parsed = make_url(url)
-          if parsed.database != "postgres" or parsed.query.get("sslmode") != "verify-full":
-              raise SystemExit("database URL must target postgres with sslmode=verify-full")
-          engine = make_engine(url)
+          host, configured_user = _url_identity(
+              url, os.environ["MARKETMITRA_SUPABASE_PROJECT_REF"]
+          )
+          engine = make_engine(_verified_database_url(url))
           try:
               with engine.connect() as connection:
                   database, user = connection.execute(text("SELECT current_database(), current_user")).one()
-              if database != "postgres" or user != f"postgres.{os.environ['MARKETMITRA_SUPABASE_PROJECT_REF']}":
+              if database != "postgres" or user not in _approved_runtime_users(
+                  host, configured_user, os.environ["MARKETMITRA_SUPABASE_PROJECT_REF"]
+              ):
                   raise SystemExit("connected identity does not match the approved Supabase project")
-              print(f"verified database identity: database={database} user={user}")
+              print(f"verified database identity: database={database} user={user} sslmode=verify-full")
           finally:
               engine.dispose()
           PY
