@@ -42,9 +42,14 @@ test.describe.serial('authenticated disposable-database journeys', () => {
 
   async function login(page: Page, email: string, secret = password) {
     await page.goto('/login')
-    await page.getByLabel('Email').fill(email)
-    await page.getByLabel('Password').fill(secret)
-    await page.getByRole('button', { name: 'Sign in' }).click()
+    const emailInput = page.getByLabel('Email')
+    const passwordInput = page.getByLabel('Password')
+    const signInButton = page.getByRole('button', { name: 'Sign in' })
+    await expect(emailInput).toBeVisible()
+    await expect(signInButton).toBeEnabled()
+    await emailInput.fill(email)
+    await passwordInput.fill(secret)
+    await signInButton.click()
     await expect(page).toHaveURL(/\/profile$/)
   }
 
