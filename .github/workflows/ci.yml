@@ -290,6 +290,9 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version-file: backend/.python-version
+      - name: Install pinned backend dependencies
+        working-directory: backend
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Validate publication provenance
         working-directory: backend
         run: >-
@@ -302,24 +305,12 @@ jobs:
           python -m app.scripts.validate_provenance
           ../provenance/technical-analysis-manifest.json
           --require-publication-approved
-      - name: Build API container without publishing
-        run: docker build --tag "marketmitra-api:${GITHUB_SHA}" .
-      - name: Validate provenance inside API container
-        run: >-
-          docker run --rm --entrypoint python
-          "marketmitra-api:${GITHUB_SHA}"
-          -m app.scripts.validate_provenance
-          /app/provenance/deployment-manifest.json
-          --require-publication-approved
-      - name: Validate technical fixture inside API container
-        run: >-
-          docker run --rm --entrypoint python
-          "marketmitra-api:${GITHUB_SHA}"
-          -m app.scripts.validate_provenance
-          /app/provenance/technical-analysis-manifest.json
-          --require-publication-approved
-      - name: Verify API container runtime identity
-        run: >-
-          test "$(docker image inspect
-          --format '{{.Config.User}}'
-          "marketmitra-api:${GITHUB_SHA}")" = "marketmitra"
+      - name: Verify native API modules and startup contract
+        working-directory: backend
+        run: |
+          python -m compileall -q app
+          python -m uvicorn app.main:app --help > /dev/null
+      - name: Verify native deployment files contain no runtime migrations or seeding
+        shell: bash
+        run: |
+          ! grep -Eiq 'alembic|seed|ingest' deploy/production.env.example
