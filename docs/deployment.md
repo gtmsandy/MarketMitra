@@ -22,6 +22,35 @@ existing `Dockerfile` is retained only for compatibility with an explicitly
 approved future container deployment;
 it is not required by this runbook or the CI deployment-artifact job.
 
+### Protected cloud database initialization
+
+When a local network cannot reach the approved Supabase pooler, use the
+manual-only GitHub Actions workflow
+`.github/workflows/initialize-deployment.yml`. It runs only from `main`,
+requires the reviewed commit SHA as an input, uses the protected
+`deployment-init` environment, and defaults to a read-only dry run. The
+initializer itself remains the only migration and fixture write path.
+
+Create the environment at
+`https://github.com/gtmsandy/MarketMitra/settings/environments/new` with that
+exact name and require an approving reviewer before an `apply` run. Add only
+these environment secrets:
+
+- `MARKETMITRA_SUPABASE_DATABASE_URL`: the approved Supabase session-pooler
+  URI for database `postgres`, using the `postgres.<project-ref>` role and
+  `sslmode=verify-full` (never commit or paste the password into a workflow).
+- `MARKETMITRA_SUPABASE_CA_CERT`: the Supabase CA certificate PEM downloaded
+  from the project dashboard.
+
+The project reference is pinned in the workflow to
+`ovvhmswferqyicjhbfma`; no other Supabase project is accepted. To run it, open
+Actions → Initialize deployment database → Run workflow, select `dry-run`,
+enter the exact reviewed `main` SHA, and start the run. Only after the dry run
+and its database identity output are reviewed should an environment reviewer
+authorize a separate `apply` run with the same SHA. The workflow writes the CA
+certificate only under the runner's temporary directory and removes it in an
+always-run cleanup step.
+
 ## Provider choices (verified 2026-12-12)
 
 | Option | Native placement | Cost/limits | Suitability |
