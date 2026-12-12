@@ -145,7 +145,7 @@ test.describe.serial('authenticated disposable-database journeys', () => {
     await page.getByLabel('Fees').fill('2')
     await page.getByRole('button', { name: 'Record transaction' }).click()
     await expect(page.getByText('NPR 74.00')).toBeVisible()
-    await expect(page.getByText('NPR 606.00')).toBeVisible()
+    await expect(page.getByRole('strong', { name: 'NPR 606.00' })).toBeVisible()
 
     await page.getByLabel('Quantity').fill('100')
     await page.getByRole('button', { name: 'Record transaction' }).click()
