@@ -139,6 +139,7 @@ test.describe.serial('authenticated disposable-database journeys', () => {
     await expect(page.getByText('NPR 101.00')).toBeVisible()
 
     await page.getByLabel('Side').selectOption('SELL')
+    await page.getByLabel('Transaction symbol').fill('SYNBANKA')
     await page.getByLabel('Quantity').fill('4')
     await page.getByLabel('Unit price').fill('120')
     await page.getByLabel('Fees').fill('2')
