@@ -25,8 +25,8 @@ test.describe.serial('authenticated disposable-database journeys', () => {
   const watchlistName = `e2e-watchlist-${runId}`
   const portfolioName = `E2E Portfolio ${runId}`
 
-  function attachDiagnostics(page: Page) {
-    const report = diagnostics(page)
+  function attachDiagnostics(page: Page, options: { allowedStatuses?: number[] } = {}) {
+    const report = diagnostics(page, options)
     return report
   }
 
@@ -120,7 +120,7 @@ test.describe.serial('authenticated disposable-database journeys', () => {
   })
 
   test('creates a portfolio, records financial transactions, and rejects overselling', async ({ page }) => {
-    const report = attachDiagnostics(page)
+    const report = attachDiagnostics(page, { allowedStatuses: [400] })
     await login(page, primaryEmail)
     await page.goto('/portfolio')
     await page.getByLabel('Portfolio name').fill(portfolioName)
