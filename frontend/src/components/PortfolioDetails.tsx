@@ -53,7 +53,7 @@ export default function PortfolioDetails({ summary, transactions }: Props) {
   return <div className="portfolio-details">
     <section aria-labelledby="portfolio-summary-title">
       <div className="portfolio-section-heading">
-        <div><h2 id="portfolio-summary-title">Portfolio summary</h2><p>Accounting values come from the immutable transaction ledger.</p></div>
+        <div><h2 id="portfolio-summary-title">Portfolio summary</h2><p>Values are calculated from your recorded transactions.</p></div>
         <span className={summary.valuation.complete ? 'status-chip status-chip--complete' : 'status-chip status-chip--warning'}>
           {summary.valuation.complete ? 'Valuation complete' : 'Valuation incomplete'}
         </span>
@@ -61,9 +61,9 @@ export default function PortfolioDetails({ summary, transactions }: Props) {
       <div className="portfolio-summary-grid">
         <article><span>Total acquisition cost</span><strong>{formatMoney(summary.total_acquisition_cost)}</strong><small>All BUY costs, including fees.</small></article>
         <article><span>Remaining carrying cost</span><strong>{formatMoney(summary.cash_flow_cost)}</strong><small>Cost basis still held after sales.</small></article>
-        <article><span>Realized P&amp;L</span><strong className={pnlTone(summary.realized_pnl)}>{formatMoney(summary.realized_pnl)}</strong><small>Profit or loss from completed sales.</small></article>
-        <article><span>Unrealized P&amp;L</span><strong className={pnlTone(summary.unrealized_pnl)}>{summary.unrealized_pnl === null ? 'Unavailable until valuation is complete' : formatMoney(summary.unrealized_pnl)}</strong><small>Historical valuation less carrying cost.</small></article>
-        <article><span>Total P&amp;L</span><strong className={pnlTone(summary.total_pnl)}>{summary.total_pnl === null ? 'Unavailable until valuation is complete' : formatMoney(summary.total_pnl)}</strong><small>Realized plus unrealized P&amp;L.</small></article>
+        <article><span>Profit/loss from sales</span><strong className={pnlTone(summary.realized_pnl)}>{formatMoney(summary.realized_pnl)}</strong><small>Profit or loss from completed sales.</small></article>
+        <article><span>Profit/loss on holdings</span><strong className={pnlTone(summary.unrealized_pnl)}>{summary.unrealized_pnl === null ? 'Unavailable until valuation is complete' : formatMoney(summary.unrealized_pnl)}</strong><small>Historical valuation less carrying cost.</small></article>
+        <article><span>Total profit/loss</span><strong className={pnlTone(summary.total_pnl)}>{summary.total_pnl === null ? 'Unavailable until valuation is complete' : formatMoney(summary.total_pnl)}</strong><small>Sales profit/loss plus current holdings.</small></article>
         <article><span>Market value</span><strong>{summary.market_value === null ? 'Not shown — valuation incomplete' : formatMoney(summary.market_value)}</strong><small>Shown only when every holding has a valid, non-stale price.</small></article>
       </div>
       <p className="portfolio-provenance">
@@ -72,19 +72,19 @@ export default function PortfolioDetails({ summary, transactions }: Props) {
     </section>
 
     <section aria-labelledby="portfolio-holdings-title">
-      <div className="portfolio-section-heading"><div><h2 id="portfolio-holdings-title">Holdings and cost basis</h2><p>Latest valid observations are labelled historical and never presented as live prices.</p></div></div>
+      <div className="portfolio-section-heading"><div><h2 id="portfolio-holdings-title">Holdings and average purchase price</h2><p>Latest valid observations are labelled historical and never presented as live prices.</p></div></div>
       {summary.holdings.length === 0 ? <p className="empty-state">This portfolio has no open holdings.</p> : <div className="table-scroll portfolio-table">
         <table>
           <caption className="sr-only">Portfolio holdings and cost basis</caption>
-          <thead><tr><th>Security</th><th>Quantity</th><th>Average cost</th><th>Carrying cost</th><th>Latest valid price</th><th>Observed</th><th>Unrealized P&amp;L</th><th>Status</th></tr></thead>
+          <thead><tr><th>Security</th><th>Quantity</th><th>Average purchase price</th><th>Carrying cost</th><th>Latest valid price</th><th>Observed</th><th>Profit/loss on holdings</th><th>Status</th></tr></thead>
           <tbody>{summary.holdings.map((holding) => <tr key={holding.symbol}>
             <th scope="row" data-label="Security"><span className="stock-symbol">{holding.symbol}</span><span className="company-name">{holding.company_name}</span></th>
             <td data-label="Quantity">{formatDecimal(holding.quantity)}</td>
-            <td data-label="Average cost">{formatMoney(holding.average_cost)}</td>
+            <td data-label="Average purchase price">{formatMoney(holding.average_cost)}</td>
             <td data-label="Carrying cost">{formatMoney(holding.invested_cost)}</td>
             <td data-label="Latest valid price">{holding.valuation_price === null ? 'Unavailable' : formatMoney(holding.valuation_price)}</td>
             <td data-label="Observed">{holding.valuation_observed_on === null ? 'Unavailable' : formatObservationDate(holding.valuation_observed_on)}</td>
-            <td data-label="Unrealized P&L" className={pnlTone(holding.unrealized_pnl)}>{holding.unrealized_pnl === null ? 'Unavailable' : formatMoney(holding.unrealized_pnl)}</td>
+            <td data-label="Profit/loss on holdings" className={pnlTone(holding.unrealized_pnl)}>{holding.unrealized_pnl === null ? 'Unavailable' : formatMoney(holding.unrealized_pnl)}</td>
             <td data-label="Status"><span className="holding-status">{valuationStatus(summary, holding.symbol)}</span></td>
           </tr>)}</tbody>
         </table>
@@ -95,7 +95,7 @@ export default function PortfolioDetails({ summary, transactions }: Props) {
       <div className="portfolio-section-heading"><div><h2 id="portfolio-transactions-title">Transaction history</h2><p>Posted transactions are immutable and shown newest first.</p></div><span>{transactions.length} {transactions.length === 1 ? 'entry' : 'entries'}</span></div>
       {orderedTransactions.length === 0 ? <p className="empty-state">No transactions have been recorded for this portfolio.</p> : <div className="table-scroll portfolio-table">
         <table>
-          <caption className="sr-only">Immutable portfolio transaction history</caption>
+          <caption className="sr-only">Portfolio transaction history</caption>
           <thead><tr><th>Date</th><th>Security</th><th>Side</th><th>Quantity</th><th>Unit price</th><th>Fees</th><th>Gross value</th><th>Sequence</th></tr></thead>
           <tbody>{orderedTransactions.map((transaction) => <tr key={transaction.id}>
             <td data-label="Date">{formatObservationDate(transaction.trade_date)}</td>

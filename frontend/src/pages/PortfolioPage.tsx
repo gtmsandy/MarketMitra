@@ -116,12 +116,12 @@ function PortfolioPage() {
   return <main className="dashboard-content portfolio-page">
     <section className="section-heading">
       <div><p className="state-panel__label">Private research</p><h1>Portfolio</h1></div>
-      <p>NPR ledger with weighted-average cost and synthetic historical valuation.</p>
+      <p>Track purchases, sales, average purchase prices and historical valuation in NPR.</p>
     </section>
     {error && <p className="form-error" role="alert">{error}</p>}
     <section className="data-panel portfolio-workspace">
       <div className="data-panel__heading portfolio-picker">
-        <div><h2>Your portfolios</h2><span>Select a portfolio to inspect its immutable ledger.</span></div>
+        <div><h2>Your portfolios</h2><span>Select a portfolio to view its holdings and transaction history.</span></div>
         <div className="portfolio-create">
           <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Portfolio name" aria-label="Portfolio name" />
           <button className="primary-button" onClick={() => void create()}>Create</button>
@@ -137,7 +137,7 @@ function PortfolioPage() {
           </button>)}</div>}
 
       {active && !active.archived_at && <form className="portfolio-transaction-form" onSubmit={(event) => { event.preventDefault(); void addTransaction() }}>
-        <div className="portfolio-form-heading"><h2>Record transaction</h2><p>Transactions are permanent ledger entries and cannot be edited or deleted.</p></div>
+        <div className="portfolio-form-heading"><h2>Record transaction</h2><p>Recorded transactions cannot be edited or deleted.</p></div>
         <label>Symbol<input value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="SYNBANKA" aria-label="Transaction symbol" /></label>
         <label>Side<select value={side} onChange={(event) => setSide(event.target.value as 'BUY' | 'SELL')} aria-label="Transaction side"><option value="BUY">Buy</option><option value="SELL">Sell</option></select></label>
         <label>Trade date<input type="date" value={tradeDate} onChange={(event) => setTradeDate(event.target.value)} aria-label="Trade date" /></label>

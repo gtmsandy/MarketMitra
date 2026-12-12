@@ -4,13 +4,11 @@ MarketMitra is a NEPSE-oriented market analytics platform focused on clear, expl
 
 ## Overview
 
-The application presents market overview metrics, equity breadth, movers, sector performance, a heatmap, stock search, and stock history through a responsive web interface.
+The application presents market overview metrics, equity breadth, movers, sector performance, a heatmap, stock search, stock history, watchlists and portfolio analytics through a responsive web interface.
 
 ## Key capabilities
 
-Implemented capabilities include historical market analytics, common-session equity rankings, sector analytics, heatmap filtering, stock search, stock detail/history, explicit freshness and observation dates, and a responsive dashboard. The backend uses a provider interface so authorized live feeds can be added without changing frontend API consumers.
-
-Planned capabilities include licensed real-time feeds, watchlists, alerts, screening, anomaly detection, corporate-event intelligence, and an explainable AI market assistant.
+Implemented capabilities include historical market analytics, common-session equity rankings, sector analytics, heatmap filtering, stock search, stock detail/history, stock screening, persistent watchlists, portfolio accounting, authenticated profiles, explicit freshness and observation dates, and a responsive investor workspace. The backend uses a provider interface so an authorized live feed can be added without changing frontend API consumers.
 
 ## Data integrity principles
 
@@ -158,9 +156,9 @@ Datasets and providers must be obtained and used according to their respective t
 
 The provider interface is designed to support an authorized, licensed real-time feed. Current deployments should be understood according to their configured provider and freshness metadata; the project does not claim production live connectivity by default.
 
-## Future intelligence
+## Current data limitations
 
-Future intelligence features are intended to explain market observations, data provenance, and screening signals. They are educational analytics and do not provide guaranteed investment outcomes or buy/sell advice.
+The checked-in datasets are synthetic or historical fixtures for development and demonstration. The application does not claim a live NEPSE feed by default, and portfolio transactions are analysis records rather than brokerage orders. No alerts, predictions, automated trading, unsupported financial ratios or AI assistant are part of the current product scope.
 
 ## Disclaimer
 
