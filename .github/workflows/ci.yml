@@ -58,26 +58,12 @@ jobs:
     name: PostgreSQL integration
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_DB: marketmitra_ci
-          POSTGRES_USER: marketmitra_ci
-          POSTGRES_PASSWORD: ci_only_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U marketmitra_ci -d marketmitra_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     defaults:
       run:
         working-directory: backend
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql://marketmitra_ci:ci_only_password@127.0.0.1:5432/marketmitra_ci
+      DATABASE_URL: postgresql://marketmitra_ci@127.0.0.1:5432/marketmitra_ci
       MARKETMITRA_CONFIRM_DISPOSABLE: marketmitra_ci
       MARKET_DATA_SOURCE: postgres
       LIVE_MARKET_ENABLED: "false"
@@ -167,20 +153,6 @@ jobs:
     name: Authenticated browser verification
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_DB: marketmitra_ci
-          POSTGRES_USER: marketmitra_ci
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U marketmitra_ci -d marketmitra_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       APP_ENV: test
       DATABASE_URL: postgresql://marketmitra_ci@127.0.0.1:5432/marketmitra_ci
@@ -198,6 +170,19 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start native PostgreSQL
+        run: |
+          if ! command -v pg_isready >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes postgresql postgresql-client
+          fi
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE marketmitra_ci LOGIN;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE marketmitra_ci OWNER marketmitra_ci TEMPLATE template0 ENCODING 'UTF8';"
+          hba_file="$(sudo -u postgres psql -Atqc 'SHOW hba_file')"
+          sudo sed -i '1ihost all marketmitra_ci 127.0.0.1/32 trust' "$hba_file"
+          sudo systemctl reload postgresql
+          pg_isready --host 127.0.0.1 --port 5432 --dbname marketmitra_ci --username marketmitra_ci
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -286,6 +271,20 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start native PostgreSQL
+        working-directory: .
+        run: |
+          if ! command -v pg_isready >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes postgresql postgresql-client
+          fi
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE marketmitra_ci LOGIN;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE marketmitra_ci OWNER marketmitra_ci TEMPLATE template0 ENCODING 'UTF8';"
+          hba_file="$(sudo -u postgres psql -Atqc 'SHOW hba_file')"
+          sudo sed -i '1ihost all marketmitra_ci 127.0.0.1/32 trust' "$hba_file"
+          sudo systemctl reload postgresql
+          pg_isready --host 127.0.0.1 --port 5432 --dbname marketmitra_ci --username marketmitra_ci
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
