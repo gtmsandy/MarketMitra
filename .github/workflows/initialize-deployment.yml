@@ -1,0 +1,128 @@
+name: Initialize deployment database
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Read-only dry run or explicitly authorized write"
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - apply
+        default: dry-run
+      approved_commit:
+        description: "The reviewed 40-character main commit to initialize"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketmitra-deployment-initialization
+  cancel-in-progress: false
+
+jobs:
+  initialize:
+    name: Initialize approved Supabase database
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: deployment-init
+    env:
+      APP_ENV: production
+      DATABASE_URL: ${{ secrets.MARKETMITRA_SUPABASE_DATABASE_URL }}
+      MARKETMITRA_DEPLOYMENT_INIT_AUTHORIZED: "true"
+      MARKETMITRA_SUPABASE_PROJECT_REF: ovvhmswferqyicjhbfma
+      MARKET_DATA_SOURCE: postgres
+      LIVE_MARKET_ENABLED: "false"
+      PGSSLROOTCERT: ${{ runner.temp }}/marketmitra-supabase-ca.crt
+      MARKETMITRA_SUPABASE_CA_CERT: ${{ secrets.MARKETMITRA_SUPABASE_CA_CERT }}
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Reject non-main dispatches
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+
+      - name: Check out reviewed main commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/heads/main
+          fetch-depth: 1
+
+      - name: Verify reviewed commit selection
+        env:
+          APPROVED_COMMIT: ${{ inputs.approved_commit }}
+        run: |
+          set -euo pipefail
+          case "$APPROVED_COMMIT" in
+            ''|*[!0-9a-fA-F]*) exit 1 ;;
+          esac
+          test "${#APPROVED_COMMIT}" -eq 40
+          test "$(git rev-parse HEAD)" = "$APPROVED_COMMIT"
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version-file: backend/.python-version
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install pinned backend dependencies
+        run: python -m pip install --disable-pip-version-check -r backend/requirements.txt
+
+      - name: Materialize protected CA certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${MARKETMITRA_SUPABASE_CA_CERT:-}"
+          umask 077
+          printf '%s' "$MARKETMITRA_SUPABASE_CA_CERT" > "$PGSSLROOTCERT"
+          test -s "$PGSSLROOTCERT"
+          unset MARKETMITRA_SUPABASE_CA_CERT
+
+      - name: Probe exact encrypted database identity
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          timeout 60s python - <<'PY'
+          import os
+          from sqlalchemy import text
+          from sqlalchemy.engine import make_url
+          from app.db.base import make_engine
+
+          url = os.environ.get("DATABASE_URL", "")
+          parsed = make_url(url)
+          if parsed.database != "postgres" or parsed.query.get("sslmode") != "verify-full":
+              raise SystemExit("database URL must target postgres with sslmode=verify-full")
+          engine = make_engine(url)
+          try:
+              with engine.connect() as connection:
+                  database, user = connection.execute(text("SELECT current_database(), current_user")).one()
+              if database != "postgres" or user != f"postgres.{os.environ['MARKETMITRA_SUPABASE_PROJECT_REF']}":
+                  raise SystemExit("connected identity does not match the approved Supabase project")
+              print(f"verified database identity: database={database} user={user}")
+          finally:
+              engine.dispose()
+          PY
+
+      - name: Run guarded initializer
+        working-directory: backend
+        env:
+          INIT_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          case "$INIT_MODE" in
+            dry-run) timeout 180s python -B -m app.scripts.initialize_deployment ;;
+            apply) timeout 180s python -B -m app.scripts.initialize_deployment --apply ;;
+            *) echo "unsupported initialization mode" >&2; exit 1 ;;
+          esac
+
+      - name: Remove protected CA certificate
+        if: always()
+        shell: bash
+        run: |
+          if [ -n "${PGSSLROOTCERT:-}" ] && [ -f "$PGSSLROOTCERT" ]; then
+            rm -f -- "$PGSSLROOTCERT"
+          fi
