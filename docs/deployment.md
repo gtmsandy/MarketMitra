@@ -1,114 +1,170 @@
-# Deployment artifact and environment contract
+# Native deployment runbook
 
-This document prepares a future historical/demo deployment. It does not
-authorize provisioning, publication, or live-market activation.
+This runbook prepares MarketMitra for a future approved public deployment
+without Docker. It does not create cloud resources, publish data, or change a
+database. The reviewed release baseline is `c0038156fd131ed32dc46377721564e988844c06`;
+the Alembic head is `0010`.
 
-## Topology
+## Recommended topology
 
-- Build the FastAPI API from the repository-root `Dockerfile`.
-- Build the React application separately with `npm ci` and `npm run build`.
-  Host only `frontend/dist` on a static HTTPS host/CDN with SPA fallback to
-  `index.html`.
-- Use an external PostgreSQL service. Do not place PostgreSQL in the API image.
-- Run one API worker. Live polling remains disabled.
-
-The API image pins the official `python:3.14.0-slim-bookworm` multi-architecture
-index by SHA-256, installs `backend/requirements.txt`, runs as the non-root
-`marketmitra` user, includes only the approved provenance artifacts needed for
-staging validation, and starts:
+Use a static React site, one native FastAPI process, and one managed PostgreSQL
+database:
 
 ```text
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1 --no-proxy-headers
+Browser --HTTPS--> static frontend (Vite build)
+   | credentialed HTTPS/CORS requests
+   +-------------> native Uvicorn/FastAPI API --TLS--> managed PostgreSQL
 ```
 
-The command deliberately does not migrate, seed, ingest, or poll. Migrations
-are a separate approved one-shot operation described in the migration runbook.
+The repository's current application is already split this way. `frontend/dist`
+is a static artifact and the API is started from `backend` with one worker. The
+existing `Dockerfile` is retained only for compatibility with an explicitly
+approved future container deployment;
+it is not required by this runbook or the CI deployment-artifact job.
 
-## Reproducible builds and identity
+## Provider choices (verified 2026-12-12)
 
-From a clean checkout at an approved commit:
+| Option | Native placement | Cost/limits | Suitability |
+| --- | --- | --- | --- |
+| Zero-cost demo | Render static site + Render free web service + Supabase free Postgres | Render free web sleeps after 15 minutes; Render free Postgres expires after 30 days; Supabase free projects pause after inactivity and have no automatic backups | Temporary placement demonstration only |
+| Recommended reliable demo | Render static site + Render paid web service + Render paid Postgres | About $7/month for the smallest paid web service plus about $6/month for the smallest paid Postgres tier, before taxes/usage; static sites are free | Persistent, explainable interview deployment |
+| Future scale | Same topology with a larger API/database tier | Add capacity only after measured demand; introduce shared rate limiting/pooling then | Not needed now |
 
-```bash
-docker build --pull --tag marketmitra-api:<full-git-sha> .
-docker image inspect marketmitra-api:<full-git-sha> --format '{{json .RepoDigests}}'
-cd frontend
-npm ci
-VITE_API_BASE_URL=https://<api-host> npm run build
-```
+Official references: [Render free services](https://render.com/docs/free),
+[Render pricing](https://render.com/pricing), [Render native Python hosting](https://render.com/hosting/python),
+[Render static React hosting](https://render.com/hosting/react), [Render PostgreSQL](https://render.com/docs/postgresql),
+[Supabase pricing](https://supabase.com/pricing), [Supabase database-only pricing](https://supabase.com/kb/faqs/platform/database-only-cost),
+[Railway pricing](https://railway.com/pricing), [Koyeb pricing](https://www.koyeb.com/docs/faqs/pricing),
+[Vercel Hobby](https://vercel.com/docs/plans/hobby), and [Cloudflare Pages Functions pricing](https://developers.cloudflare.com/pages/functions/pricing/).
 
-Record the full Git SHA, frontend artifact SHA-256, image tag, and immutable
-registry digest in the release record. A mutable tag such as `latest` is not a
-release identity. This repository does not publish images automatically.
+The recommended option is the lowest-cost option that avoids free-tier expiry,
+sleeping API instances, and an undurable database. No provider account,
+payment method, domain, or resource is created as part of Stage 4.
 
-## Environment and secrets
+## Native build and startup
 
-Start from `deploy/production.env.example` and `deploy/frontend.env.example`.
-Required backend values are:
+Use Python 3.14 (`backend/.python-version`) and Node 24 in the provider build
+environment. Run each command from the stated directory:
 
-- `APP_ENV=production`
-- `MARKET_DATA_SOURCE=postgres`
-- `DATABASE_URL` for a remote PostgreSQL database with explicit credentials and
-  `sslmode=require`, `verify-ca`, or preferably `verify-full`
-- HTTPS-only `CORS_ORIGINS`
-- explicit `TRUSTED_HOSTS` for the API and health-check hostnames
-
-`VITE_API_BASE_URL` is required at frontend build time and must be the public
-HTTPS API origin. Changing it requires rebuilding the frontend artifact.
-
-Inject database and provider credentials through the deployment platform's
-secret store. Never place secrets in an image layer, build argument, manifest,
-repository variable, or frontend environment variable. Rotate by creating a
-new credential, updating the secret reference, restarting the API, verifying
-readiness, then revoking the old credential. Restrict the application database
-role to the application schema and required DML; use a separate, temporary
-migration role when the platform supports it.
-
-## HTTPS and proxy boundary
-
-Terminate HTTPS at one identified reverse proxy or platform edge. The image
-starts Uvicorn with proxy-header processing disabled, so arbitrary clients
-cannot influence peer/scheme values. If forwarded-header support becomes
-necessary, configure Uvicorn or the platform with an explicit proxy IP
-allowlist; never trust all sources.
-
-Enable both `HTTPS_DEPLOYMENT=true` and `HSTS_ENABLED=true` only after the
-public HTTPS route, certificate, redirect behavior, and proxy trust are tested.
-Preserve application security headers at the edge.
-
-HTTP rate limits and WebSocket caps are per API process. Keep one worker and
-apply broader request/connection limits at the trusted edge. Health endpoints
-are application-limit exempt and therefore require edge protection.
-
-## Historical/demo data gate
-
-Live polling is disabled by default and must stay disabled for this deployment.
-Before loading or publishing a dataset, validate its manifest:
-
-```bash
+```powershell
+# backend
 cd backend
-python -m app.scripts.validate_provenance \
-  ../provenance/deployment-manifest.json \
-  --require-publication-approved
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --requirement requirements.txt
+.\.venv\Scripts\python.exe -m alembic upgrade head
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 0.0.0.0 --port $env:PORT --workers 1 --no-proxy-headers
+
+# frontend (build-time only)
+cd ..\frontend
+npm ci
+$env:VITE_API_BASE_URL = 'https://<api-host>'
+npm run build
 ```
 
-Unknown-rights data cannot pass this gate. The committed fixture is fictional,
-deterministic staging data and is the only dataset accepted by the staging seed
-entry point. After Alembic reaches the reviewed head, run the seed once with an
-exact database-name confirmation token:
+The platform must provide `PORT`; do not use reload mode. Migrations and
+synthetic-data initialization are separate, explicitly approved one-shot
+operations, never application startup hooks. Serve `frontend/dist` with SPA
+fallback to `index.html`.
 
-```bash
-MARKETMITRA_CONFIRM_STAGING=<exact-database-name> \
-python -m app.scripts.seed_staging_data \
-  --manifest /app/provenance/deployment-manifest.json
+GitHub Actions uses the runner's native PostgreSQL installation for both
+database integration and authenticated browser jobs. The jobs create only the
+ephemeral `marketmitra_ci` role/database, configure localhost access, and run
+the existing migration, fixture, and browser checks; no PostgreSQL service
+container is required.
+
+## Environment contract
+
+Backend names are defined by `backend/app/core/config.py` and
+`deploy/production.env.example`: `APP_ENV=production`,
+`MARKET_DATA_SOURCE=postgres`, `DATABASE_URL` (remote PostgreSQL with
+`sslmode=verify-full` where supported), `CORS_ORIGINS`, `TRUSTED_HOSTS`,
+`HTTPS_DEPLOYMENT`, `HSTS_ENABLED`, the `HTTP_RATE_LIMIT_*` settings,
+`WEBSOCKET_MAX_CONNECTIONS`, and the `DB_*` pool/timeout settings.
+Keep `LIVE_MARKET_ENABLED=false` and use the approved synthetic fixture unless
+provider authorization and publication rights are separately documented.
+`VITE_API_BASE_URL` is public build configuration, never a secret. Inject the
+database credential and any provider credential through the platform secret
+store; never use frontend variables, image layers, or build arguments for them.
+Production configuration fails closed unless PostgreSQL, explicit HTTPS CORS,
+trusted hosts, credentials, and encrypted database transport are present.
+
+## Database, migration, and data policy
+
+Provision a managed PostgreSQL database separately, run `alembic upgrade head`
+from an approved release, and verify `/api/v1/health/ready` before smoke tests.
+The schema supports PostgreSQL 17/18-compatible SQL and requires no extension
+beyond the standard database features used by the migrations. The current
+synthetic fixtures are small (six instruments and 744 extended historical price
+rows in the rehearsal environment), so storage is not a limiting factor; growth
+comes from future historical rows and portfolio/audit records.
+
+Only the provenance-approved fictional fixtures may be published by default.
+The repository does not establish redistribution rights for genuine NEPSE data;
+do not publish or present restricted data as live market data. Keep synthetic,
+historical, and live labels visible in the API and UI.
+
+## Authentication and account policy
+
+Argon2id hashes, HttpOnly cookies, Secure cookies in production, SameSite=Lax,
+CSRF checks, explicit CORS, trusted-host validation, session expiry/revocation,
+ownership checks, and admin authorization remain enabled. Separate frontend/API
+origins require credentialed HTTPS requests and exact `CORS_ORIGINS`; verify the
+chosen browser topology before launch. The API uses `--no-proxy-headers`, so do
+not trust arbitrary forwarded headers.
+
+For a placement demo, prefer controlled offline-provisioned accounts and keep
+public registration disabled or tightly rate-limited. There is no integrated
+password-reset or account-deletion workflow, so document an operator contact and
+retention policy before opening registration. Never share writable credentials.
+The in-memory rate limiter is intentionally single-process; run one Uvicorn
+worker/instance until a measured scaling need justifies a shared store.
+
+## Rehearsal and smoke checks
+
+The permitted native rehearsal uses only a disposable PostgreSQL database and
+test credentials:
+
+1. Install the pinned backend and frontend dependencies.
+2. Confirm the exact disposable database identity.
+3. Apply migrations through `0010` and load only the approved synthetic fixture.
+4. Start Uvicorn and serve the Vite production build locally.
+5. Check `/api/v1/health/live`, `/api/v1/health/ready`, stock search/history,
+   authentication, watchlists, portfolio BUY/SELL, P&L, refresh, and graceful
+   restart persistence.
+6. Run `backend/app/scripts/smoke_test.py` against localhost and inspect browser
+   console/network output.
+
+Never point rehearsal commands at `marketmitra`, `marketmitra_demo`,
+`marketmitra_auth_ci`, or another persistent database.
+
+## Backup, restore, monitoring, and rollback
+
+Before any production migration, create a custom-format backup:
+
+```powershell
+pg_dump --format=custom --file <protected-path> $env:DATABASE_URL
+pg_restore --list <protected-path>
 ```
 
-The command rejects local, shared, development, production, unencrypted,
-unmigrated, or non-empty targets. It never creates a schema and performs a
-rollback-only validation pass before the committed ingestion.
+Store the archive outside the repository, record its SHA-256, and rehearse
+restore into a disposable database first. Paid managed tiers may provide
+automated backups/PITR; free tiers may expire, pause, or omit backups, so they
+are not an acceptable sole recovery plan. Roll back application code by
+redeploying the previous immutable commit. Treat schema downgrades as a
+reviewed migration operation, never as an automatic startup action.
 
-## Pre-release acceptance
+Monitor liveness/readiness, HTTP error rate, latency, database connections,
+storage, provider costs, logs, and abuse/rate-limit events. Logs must not contain
+passwords, session tokens, database URLs, or personal financial records. Rotate
+secrets by adding a replacement credential, restarting, verifying readiness,
+then revoking the old credential.
 
-Require CI, an actual container build on an available container runtime, a
-successful isolated migration, eligible data, readiness, and the smoke checks
-from `docs/runbooks/migration-and-rollback.md`. Do not infer financial-data
-correctness merely from HTTP 200 responses.
+## Stage 5 approval checklist
+
+Before public deployment, obtain explicit approval for: provider/account choice,
+payment (if any), database creation and region, frontend/API origins, domain and
+TLS, synthetic-only versus licensed data, registration/account policy, backup
+destination, secret values, and the first deployment. Then perform a staged
+smoke test and retain a rollback record.
+
+No public or billable resource was created for Stage 4.

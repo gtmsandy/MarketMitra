@@ -58,26 +58,12 @@ jobs:
     name: PostgreSQL integration
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_DB: marketmitra_ci
-          POSTGRES_USER: marketmitra_ci
-          POSTGRES_PASSWORD: ci_only_password
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U marketmitra_ci -d marketmitra_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     defaults:
       run:
         working-directory: backend
     env:
       APP_ENV: test
-      DATABASE_URL: postgresql://marketmitra_ci:ci_only_password@127.0.0.1:5432/marketmitra_ci
+      DATABASE_URL: postgresql://marketmitra_ci@127.0.0.1:5432/marketmitra_ci
       MARKETMITRA_CONFIRM_DISPOSABLE: marketmitra_ci
       MARKET_DATA_SOURCE: postgres
       LIVE_MARKET_ENABLED: "false"
@@ -85,6 +71,20 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start native PostgreSQL
+        working-directory: .
+        run: |
+          if ! command -v pg_isready >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes postgresql postgresql-client
+          fi
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE marketmitra_ci LOGIN;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE marketmitra_ci OWNER marketmitra_ci TEMPLATE template0 ENCODING 'UTF8';"
+          hba_file="$(sudo -u postgres psql -Atqc 'SHOW hba_file')"
+          sudo sed -i '1ihost all marketmitra_ci 127.0.0.1/32 trust' "$hba_file"
+          sudo systemctl reload postgresql
+          pg_isready --host 127.0.0.1 --port 5432 --dbname marketmitra_ci --username marketmitra_ci
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -120,6 +120,21 @@ jobs:
           PY
       - name: Seed provenance-approved synthetic staging data
         run: python -m tests.seed_staging_ci
+      - name: Rehearse native backup and restore
+        working-directory: .
+        run: |
+          backup_path="$RUNNER_TEMP/marketmitra_ci.dump"
+          pg_dump --format=custom --file="$backup_path" "$DATABASE_URL"
+          pg_restore --list "$backup_path" > /dev/null
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE marketmitra_ci_restore OWNER marketmitra_ci TEMPLATE template0 ENCODING 'UTF8';"
+          restore_url="postgresql://marketmitra_ci@127.0.0.1:5432/marketmitra_ci_restore"
+          pg_restore --no-owner --dbname="$restore_url" "$backup_path"
+          restored_revision="$(psql "$restore_url" -Atc 'SELECT version_num FROM alembic_version')"
+          test "$restored_revision" = "0010"
+          restored_instruments="$(psql "$restore_url" -Atc 'SELECT count(*) FROM instruments')"
+          restored_prices="$(psql "$restore_url" -Atc 'SELECT count(*) FROM daily_prices')"
+          test "$restored_instruments" = "6"
+          test "$restored_prices" = "24"
       - name: Run isolated PostgreSQL API tests
         run: >-
           python -m pytest
@@ -167,20 +182,6 @@ jobs:
     name: Authenticated browser verification
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    services:
-      postgres:
-        image: postgres:17.11
-        env:
-          POSTGRES_DB: marketmitra_ci
-          POSTGRES_USER: marketmitra_ci
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U marketmitra_ci -d marketmitra_ci"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
     env:
       APP_ENV: test
       DATABASE_URL: postgresql://marketmitra_ci@127.0.0.1:5432/marketmitra_ci
@@ -198,6 +199,19 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start native PostgreSQL
+        run: |
+          if ! command -v pg_isready >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install --yes postgresql postgresql-client
+          fi
+          sudo systemctl start postgresql
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE ROLE marketmitra_ci LOGIN;"
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE marketmitra_ci OWNER marketmitra_ci TEMPLATE template0 ENCODING 'UTF8';"
+          hba_file="$(sudo -u postgres psql -Atqc 'SHOW hba_file')"
+          sudo sed -i '1ihost all marketmitra_ci 127.0.0.1/32 trust' "$hba_file"
+          sudo systemctl reload postgresql
+          pg_isready --host 127.0.0.1 --port 5432 --dbname marketmitra_ci --username marketmitra_ci
       - name: Set up Python
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
@@ -290,6 +304,9 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version-file: backend/.python-version
+      - name: Install pinned backend dependencies
+        working-directory: backend
+        run: python -m pip install --disable-pip-version-check -r requirements.txt
       - name: Validate publication provenance
         working-directory: backend
         run: >-
@@ -302,24 +319,12 @@ jobs:
           python -m app.scripts.validate_provenance
           ../provenance/technical-analysis-manifest.json
           --require-publication-approved
-      - name: Build API container without publishing
-        run: docker build --tag "marketmitra-api:${GITHUB_SHA}" .
-      - name: Validate provenance inside API container
-        run: >-
-          docker run --rm --entrypoint python
-          "marketmitra-api:${GITHUB_SHA}"
-          -m app.scripts.validate_provenance
-          /app/provenance/deployment-manifest.json
-          --require-publication-approved
-      - name: Validate technical fixture inside API container
-        run: >-
-          docker run --rm --entrypoint python
-          "marketmitra-api:${GITHUB_SHA}"
-          -m app.scripts.validate_provenance
-          /app/provenance/technical-analysis-manifest.json
-          --require-publication-approved
-      - name: Verify API container runtime identity
-        run: >-
-          test "$(docker image inspect
-          --format '{{.Config.User}}'
-          "marketmitra-api:${GITHUB_SHA}")" = "marketmitra"
+      - name: Verify native API modules and startup contract
+        working-directory: backend
+        run: |
+          python -m compileall -q app
+          python -m uvicorn app.main:app --help > /dev/null
+      - name: Verify native deployment files contain no runtime migrations or seeding
+        shell: bash
+        run: |
+          ! grep -Eiq 'alembic|seed|ingest' deploy/production.env.example
