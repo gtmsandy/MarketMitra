@@ -36,7 +36,6 @@ jobs:
       MARKETMITRA_SUPABASE_PROJECT_REF: ovvhmswferqyicjhbfma
       MARKET_DATA_SOURCE: postgres
       LIVE_MARKET_ENABLED: "false"
-      PGSSLROOTCERT: ${{ runner.temp }}/marketmitra-supabase-ca.crt
       MARKETMITRA_SUPABASE_CA_CERT: ${{ secrets.MARKETMITRA_SUPABASE_CA_CERT }}
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
@@ -78,8 +77,10 @@ jobs:
           set -euo pipefail
           test -n "${MARKETMITRA_SUPABASE_CA_CERT:-}"
           umask 077
-          printf '%s' "$MARKETMITRA_SUPABASE_CA_CERT" > "$PGSSLROOTCERT"
-          test -s "$PGSSLROOTCERT"
+          cert_path="$RUNNER_TEMP/marketmitra-supabase-ca.crt"
+          printf '%s' "$MARKETMITRA_SUPABASE_CA_CERT" > "$cert_path"
+          test -s "$cert_path"
+          printf 'PGSSLROOTCERT=%s\n' "$cert_path" >> "$GITHUB_ENV"
           unset MARKETMITRA_SUPABASE_CA_CERT
 
       - name: Probe exact encrypted database identity
