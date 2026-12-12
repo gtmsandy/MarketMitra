@@ -58,6 +58,8 @@ The likely initial persisted entities are:
 
 Database integration must preserve existing public API contracts. Migrations, indexes, validation, and retention decisions should be introduced together with the first persistence use case—not speculatively.
 
-## Explicitly deferred infrastructure
+## Runtime boundaries
 
-The initial architecture excludes Redis, WebSockets, microservices, message brokers, and distributed background workers. These components add operational complexity and should only be introduced after a concrete requirement—such as measured performance pressure, reliable live streaming, or alert processing—demands them.
+The application remains a modular monolith: one React frontend, one FastAPI backend and PostgreSQL persistence. Redis, Kafka, microservices and distributed workers are intentionally out of scope because the current investor workflows do not require them.
+
+The backend also exposes a bounded WebSocket path for an authorized live provider or deterministic development replay. It is optional, disabled by default and does not replace the REST APIs used by the investor workspace. Current checked-in data remains synthetic or historical unless an explicitly authorized provider is configured.
