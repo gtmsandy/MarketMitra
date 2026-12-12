@@ -37,3 +37,10 @@ MarketMitra is a NEPSE market analytics platform. The initial product validates 
 - Add dependencies only when the standard library or existing project dependencies cannot reasonably satisfy the need.
 - Before adding a dependency, document its purpose and confirm it does not introduce unnecessary infrastructure or vendor coupling.
 - Do not add authentication, alerts, notifications, persistence, or real data ingestion during the mock-data MVP unless explicitly requested.
+
+## Investor-first UI guidelines
+
+- Keep public research readable at a glance: one clear page title, one primary action, and explicit historical/synthetic provenance.
+- Reuse the shared shell and existing API-backed components before adding page-specific controls.
+- Preserve keyboard focus visibility, logical heading order, mobile drawer behavior, and `prefers-reduced-motion` support.
+- Use the tokens and interaction patterns documented in `docs/DESIGN_SYSTEM.md`; do not introduce page-local color systems.
