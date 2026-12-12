@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 const widths = [320, 360, 390, 480, 768, 1024, 1280, 1440, 1920]
-const routes = ['/', '/market/movers', '/market/sectors', '/market/heatmap', '/screener', '/stocks/NABIL', '/watchlists', '/portfolio', '/admin', '/login', '/register', '/profile']
+const routes = ['/', '/market/movers', '/market/sectors', '/market/heatmap', '/screener', '/stocks/SYNBANKA', '/watchlists', '/portfolio', '/admin', '/login', '/register', '/profile']
 
 for (const width of widths) {
   test(`responsive smoke at ${width}px`, async ({ page }) => {
@@ -21,7 +21,7 @@ for (const width of widths) {
 
       if (route === '/profile') await expect(page).toHaveURL(/\/login/)
       if (route === '/screener') await expect(page.locator('.table-scroll')).toBeVisible()
-      if (route === '/stocks/NABIL') {
+      if (route === '/stocks/SYNBANKA') {
         await expect(page.locator('.price-chart__container')).toBeVisible()
         await expect(page.getByText(/synthetic\/historical|historical records/i).first()).toBeVisible()
       }
@@ -33,7 +33,7 @@ for (const width of widths) {
         await expect(menu).toHaveAttribute('aria-expanded', 'false')
       }
 
-      if ((width === 390 && route === '/') || (width === 768 && route === '/screener') || (width === 1440 && route === '/stocks/NABIL')) {
+      if ((width === 390 && route === '/') || (width === 768 && route === '/screener') || (width === 1440 && route === '/stocks/SYNBANKA')) {
         await page.screenshot({ path: `${process.env.TEMP ?? process.env.TMP ?? '/tmp'}/marketmitra-${width}-${route === '/' ? 'overview' : route.slice(1).replaceAll('/', '-')}.png`, fullPage: true })
       }
     }
