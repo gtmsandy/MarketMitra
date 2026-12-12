@@ -134,13 +134,8 @@ test.describe.serial('authenticated disposable-database journeys', () => {
     await page.getByLabel('Quantity').fill('10')
     await page.getByLabel('Unit price').fill('100')
     await page.getByLabel('Fees').fill('10')
-    await page.route('**/api/v1/portfolios/*/transactions', async (route) => {
-      if (route.request().method() === 'POST') await new Promise((resolve) => setTimeout(resolve, 250))
-      await route.continue()
-    })
     const recordButton = page.getByRole('button', { name: 'Record transaction' })
     await recordButton.click()
-    await page.unroute('**/api/v1/portfolios/*/transactions')
     await expect(page.getByText('NPR 101.00')).toBeVisible()
 
     await page.getByLabel('Side').selectOption('SELL')
