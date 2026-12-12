@@ -17,7 +17,10 @@ export function diagnostics(page: Page, options: { allowedStatuses?: number[] } 
 
   page.on('pageerror', (error) => pageErrors.push(error.message))
   page.on('console', (message) => {
-    if (message.type() === 'error' && !/401 \(Unauthorized\)|404 \(Not Found\)/i.test(message.text())) consoleErrors.push(message.text())
+    if (message.type() !== 'error') return
+    const status = message.text().match(/status of (\d{3})/i)?.[1]
+    if (status && (status === '401' || status === '404' || allowedStatuses.has(Number(status)))) return
+    consoleErrors.push(message.text())
   })
   page.on('requestfailed', (request) => {
     const failure = request.failure()?.errorText ?? 'unknown failure'
