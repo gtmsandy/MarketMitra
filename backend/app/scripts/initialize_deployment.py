@@ -34,7 +34,7 @@ def _url_identity(database_url: str, project_ref: str) -> tuple[str, str]:
     if parsed.host is None or parsed.database != "postgres":
         raise DeploymentInitializationError("deployment target must be the approved Supabase postgres database")
     sslmode = parsed.query.get("sslmode")
-    if sslmode not in {"require", "verify-ca", "verify-full"}:
+    if sslmode not in {None, "", "require", "verify-ca", "verify-full"}:
         raise DeploymentInitializationError("deployment database connection must require TLS")
     host = parsed.host.lower()
     user = parsed.username or ""
@@ -49,7 +49,7 @@ def _verified_database_url(database_url: str) -> str:
     """Return an in-memory URL that always verifies the server certificate."""
     parsed = make_url(database_url)
     query = dict(parsed.query)
-    if query.get("sslmode") not in {"require", "verify-ca", "verify-full"}:
+    if query.get("sslmode") not in {None, "", "require", "verify-ca", "verify-full"}:
         raise DeploymentInitializationError("deployment database connection must require TLS")
     query["sslmode"] = "verify-full"
     return parsed.set(query=query).render_as_string(hide_password=False)

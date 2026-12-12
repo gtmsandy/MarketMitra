@@ -28,6 +28,14 @@ def test_initializer_upgrades_encrypted_connection_to_certificate_verification()
     assert "sslmode=verify-full" in verified
 
 
+def test_initializer_adds_certificate_verification_when_mode_is_omitted() -> None:
+    verified = _verified_database_url(
+        "postgresql://postgres.ovvhmswferqyicjhbfma:secret@aws-0-ap-southeast-1.pooler.supabase.com:5432/postgres"
+    )
+
+    assert "sslmode=verify-full" in verified
+
+
 def test_deployment_target_requires_approved_pooler_identity() -> None:
     with pytest.raises(DeploymentInitializationError):
         _url_identity(
@@ -47,6 +55,6 @@ def test_deployment_target_rejects_local_database() -> None:
 def test_deployment_target_requires_tls() -> None:
     with pytest.raises(DeploymentInitializationError):
         _url_identity(
-            "postgresql://postgres:x@db.ovvhmswferqyicjhbfma.supabase.co:5432/postgres",
+            "postgresql://postgres:x@db.ovvhmswferqyicjhbfma.supabase.co:5432/postgres?sslmode=disable",
             "ovvhmswferqyicjhbfma",
         )
