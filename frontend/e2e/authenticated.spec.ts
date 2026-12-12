@@ -174,6 +174,7 @@ test.describe.serial('authenticated disposable-database journeys', () => {
     await page.goto('/portfolio')
     await expect(page.getByText('Create a portfolio to begin.')).toBeVisible()
 
+    await page.goto('/profile')
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect(page).toHaveURL(/\/login$/)
     await login(page, primaryEmail)
