@@ -50,16 +50,6 @@ def _paths() -> tuple[Path, Path, Path]:
     return repo, repo / "provenance" / "deployment-manifest.json", repo / "provenance" / "technical-analysis-manifest.json"
 
 
-def _identity(engine, expected_ref: str) -> tuple[str, str, str]:
-    with engine.connect() as connection:
-        database, user, version = connection.execute(
-            text("SELECT current_database(), current_user, version_num FROM alembic_version")
-        ).one_or_none() or (None, None, None)
-    if database != "postgres":
-        raise DeploymentInitializationError("connected database identity is not postgres")
-    return database, user or "", version or "none"
-
-
 def run(*, database_url: str, project_ref: str, apply: bool) -> dict[str, object]:
     if os.getenv("MARKETMITRA_DEPLOYMENT_INIT_AUTHORIZED", "").lower() not in {"1", "true", "yes"}:
         raise DeploymentInitializationError("explicit deployment initialization authorization is required")
@@ -67,7 +57,8 @@ def run(*, database_url: str, project_ref: str, apply: bool) -> dict[str, object
     repo, baseline_manifest, technical_manifest = _paths()
     baseline = load_staging_dataset(baseline_manifest, require_publication_approved=True)
     technical = load_technical_dataset(technical_manifest, require_publication_approved=True)
-    expected_prices = len(baseline.prices) and sum(len(rows) for rows in baseline.prices.values())
+    expected_instruments = len(baseline.instruments)
+    expected_prices = sum(len(rows) for rows in baseline.prices.values())
     expected_prices += sum(len(rows) for rows in technical.dataset.prices.values())
     expected_snapshots = len(baseline.snapshots) + len(technical.dataset.snapshots)
     engine = make_engine(database_url)
@@ -89,8 +80,13 @@ def run(*, database_url: str, project_ref: str, apply: bool) -> dict[str, object
                 "snapshots": session.scalar(select(text("count(*)")).select_from(MarketSnapshot)) if "market_snapshots" in current_tables else 0,
                 "ingestion_runs": session.scalar(select(text("count(*)")).select_from(IngestionRun)) if "ingestion_runs" in current_tables else 0,
             }
-        result = {"target_host": host, "database": actual_db, "user": actual_user, "revision": revision or "none", "counts": counts, "planned_prices": expected_prices, "planned_snapshots": expected_snapshots, "apply": apply}
+        result = {"target_host": host, "database": actual_db, "user": actual_user, "revision": revision or "none", "counts": counts, "planned_instruments": expected_instruments, "planned_prices": expected_prices, "planned_snapshots": expected_snapshots, "apply": apply}
         if not apply:
+            return result
+        if revision == "0010" and (
+            counts["instruments"], counts["prices"], counts["snapshots"]
+        ) == (expected_instruments, expected_prices, expected_snapshots):
+            result["already_initialized"] = True
             return result
         config = Config(str(repo / "backend" / "alembic.ini"))
         os.chdir(repo / "backend")
