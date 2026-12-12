@@ -150,6 +150,8 @@ test.describe.serial('authenticated disposable-database journeys', () => {
     await expect(recordButton).toBeEnabled()
     await page.getByLabel('Transaction symbol').fill('SYNBANKA')
     await page.getByLabel('Quantity').fill('100')
+    await page.getByLabel('Unit price').fill('120')
+    await page.getByLabel('Fees').fill('2')
     await page.getByRole('button', { name: 'Record transaction' }).click()
     await expect(page.getByRole('alert')).toContainText(/holding|sell/i)
     report.assertClean()
