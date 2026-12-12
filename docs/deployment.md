@@ -18,7 +18,8 @@ Browser --HTTPS--> static frontend (Vite build)
 
 The repository's current application is already split this way. `frontend/dist`
 is a static artifact and the API is started from `backend` with one worker. The
-existing `Dockerfile` is retained for compatibility and historical CI consumers;
+existing `Dockerfile` is retained only for compatibility with an explicitly
+approved future container deployment;
 it is not required by this runbook or the CI deployment-artifact job.
 
 ## Provider choices (verified 2026-12-12)
@@ -64,6 +65,12 @@ The platform must provide `PORT`; do not use reload mode. Migrations and
 synthetic-data initialization are separate, explicitly approved one-shot
 operations, never application startup hooks. Serve `frontend/dist` with SPA
 fallback to `index.html`.
+
+GitHub Actions uses the runner's native PostgreSQL installation for both
+database integration and authenticated browser jobs. The jobs create only the
+ephemeral `marketmitra_ci` role/database, configure localhost access, and run
+the existing migration, fixture, and browser checks; no PostgreSQL service
+container is required.
 
 ## Environment contract
 
