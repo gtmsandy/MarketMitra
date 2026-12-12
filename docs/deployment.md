@@ -66,6 +66,22 @@ synthetic-data initialization are separate, explicitly approved one-shot
 operations, never application startup hooks. Serve `frontend/dist` with SPA
 fallback to `index.html`.
 
+### Unified native deployment
+
+The unified Render service builds `frontend` and `backend` from the repository
+root and starts FastAPI as the single public origin. Production builds omit
+`VITE_API_BASE_URL`; the browser derives `/api/v1` and WebSocket URLs from its
+own HTTPS origin. The backend serves only the verified `frontend/dist` output
+and keeps `/api/v1` routes ahead of the SPA fallback.
+
+Database initialization is a separate, operator-run command and is dry-run by
+default. It requires the exact approved Supabase project reference, a TLS
+connection to database `postgres`, and an explicit authorization environment
+variable. It reuses Alembic, provenance validation, and the existing ingestion
+services; it never runs as an API request or ordinary startup hook. Credentials
+must come from the platform secret store or a protected local environment, not
+from source files or frontend variables.
+
 GitHub Actions uses the runner's native PostgreSQL installation for both
 database integration and authenticated browser jobs. The jobs create only the
 ephemeral `marketmitra_ci` role/database, configure localhost access, and run
