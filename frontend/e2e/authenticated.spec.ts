@@ -139,7 +139,9 @@ test.describe.serial('authenticated disposable-database journeys', () => {
       await route.continue()
     })
     const recordButton = page.getByRole('button', { name: 'Record transaction' })
+    const transactionRequest = page.waitForRequest((request) => request.url().endsWith('/transactions') && request.method() === 'POST')
     const firstSubmission = recordButton.click()
+    await transactionRequest
     await expect(recordButton).toBeDisabled()
     await firstSubmission
     await page.unroute('**/api/v1/portfolios/*/transactions')
