@@ -120,6 +120,21 @@ jobs:
           PY
       - name: Seed provenance-approved synthetic staging data
         run: python -m tests.seed_staging_ci
+      - name: Rehearse native backup and restore
+        working-directory: .
+        run: |
+          backup_path="$RUNNER_TEMP/marketmitra_ci.dump"
+          pg_dump --format=custom --file="$backup_path" "$DATABASE_URL"
+          pg_restore --list "$backup_path" > /dev/null
+          sudo -u postgres psql -v ON_ERROR_STOP=1 -c "CREATE DATABASE marketmitra_ci_restore OWNER marketmitra_ci TEMPLATE template0 ENCODING 'UTF8';"
+          restore_url="postgresql://marketmitra_ci@127.0.0.1:5432/marketmitra_ci_restore"
+          pg_restore --no-owner --dbname="$restore_url" "$backup_path"
+          restored_revision="$(psql "$restore_url" -Atc 'SELECT version_num FROM alembic_version')"
+          test "$restored_revision" = "0010"
+          restored_instruments="$(psql "$restore_url" -Atc 'SELECT count(*) FROM instruments')"
+          restored_prices="$(psql "$restore_url" -Atc 'SELECT count(*) FROM daily_prices')"
+          test "$restored_instruments" = "6"
+          test "$restored_prices" = "24"
       - name: Run isolated PostgreSQL API tests
         run: >-
           python -m pytest
