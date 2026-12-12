@@ -147,6 +147,7 @@ test.describe.serial('authenticated disposable-database journeys', () => {
     await expect(page.getByText('NPR 74.00')).toBeVisible()
     await expect(page.locator('article').filter({ hasText: 'Remaining carrying cost' }).getByText('NPR 606.00')).toBeVisible()
 
+    await expect(recordButton).toBeEnabled()
     await page.getByLabel('Transaction symbol').fill('SYNBANKA')
     await page.getByLabel('Quantity').fill('100')
     await page.getByRole('button', { name: 'Record transaction' }).click()
