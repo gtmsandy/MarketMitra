@@ -220,7 +220,7 @@ jobs:
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > "$RUNNER_TEMP/marketmitra-backend.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/marketmitra-backend.pid"
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458799dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
