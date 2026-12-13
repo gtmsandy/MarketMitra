@@ -51,6 +51,34 @@ authorize a separate `apply` run with the same SHA. The workflow writes the CA
 certificate only under the runner's temporary directory and removes it in an
 always-run cleanup step.
 
+### Supabase runtime access boundary (applied)
+
+The approved Supabase security migration `marketmitra_runtime_access_boundary`
+has been applied to the `marketmitra` project. It is an operational database
+change, not an Alembic revision, and must not be re-run by application startup
+or deployment initialization.
+
+Verified boundary:
+
+- Row-level security is enabled on all 13 application tables.
+- Direct table grants to `anon`, `authenticated`, and `service_role` are
+  revoked.
+- The `marketmitra_runtime` role is the dedicated runtime login role. It remains
+  a non-superuser with `NOCREATEDB`, `NOCREATEROLE`, no replication privileges,
+  and `NOBYPASSRLS`; application code must not grant it broader access or use
+  it to bypass the boundary. Its credential is managed only in the platform
+  secret store.
+- Existing Alembic revision `0010` and application data are preserved.
+- Runtime connections must use the approved Supabase session pooler with
+  certificate verification (`sslmode=verify-full`) and a separately managed
+  least-privilege login credential. Never commit the credential, connection
+  URI, or CA certificate.
+
+After changing a platform secret, verify database identity, migration revision,
+and expected counts through the protected deployment workflow before declaring
+the service ready. If authentication fails, do not weaken TLS, grant public
+table access, or re-run initialization.
+
 ## Provider choices (verified 2026-12-12)
 
 | Option | Native placement | Cost/limits | Suitability |
