@@ -156,3 +156,38 @@ def test_concurrent_buys_receive_unique_deterministic_sequences(portfolio_contex
     transactions = _transactions(portfolio_context)
     assert [transaction.trade_sequence for transaction in transactions] == [0, 1]
     assert sum(transaction.quantity for transaction in transactions) == 3
+
+
+def test_historical_summary_excludes_transactions_after_as_of(portfolio_context: PortfolioContext) -> None:
+    """An as-of report must not look ahead into later ledger entries."""
+    factory = make_session_factory(get_database_url())
+    first_date = date.today().replace(day=1)
+    later_date = date.today()
+    if later_date == first_date:
+        pytest.skip("test requires two distinct trade dates")
+    with factory.begin() as session:
+        create_transaction(
+            session,
+            portfolio_context.owner_id,
+            portfolio_context.portfolio_id,
+            _payload(side="BUY", quantity="10", price="100") | {"trade_date": first_date},
+        )
+        create_transaction(
+            session,
+            portfolio_context.owner_id,
+            portfolio_context.portfolio_id,
+            _payload(side="BUY", quantity="5", price="120") | {"trade_date": later_date},
+        )
+
+    with factory() as session:
+        historical_state, historical_summary, _ = holdings_and_summary(
+            session, portfolio_context.owner_id, portfolio_context.portfolio_id, first_date
+        )
+        current_state, current_summary, _ = holdings_and_summary(
+            session, portfolio_context.owner_id, portfolio_context.portfolio_id, later_date
+        )
+
+    assert historical_state.holdings["SYNBANKA"].quantity == 10
+    assert historical_summary.carrying_cost == 1000
+    assert current_state.holdings["SYNBANKA"].quantity == 15
+    assert current_summary.carrying_cost == 1600
