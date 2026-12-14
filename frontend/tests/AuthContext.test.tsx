@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getSession, loginIdentity } from '../src/api/auth'
+import { AuthRequestError, getSession, loginIdentity, logoutIdentity } from '../src/api/auth'
 import { AuthProvider } from '../src/auth/AuthContext'
 import { useAuth } from '../src/auth/useAuth'
 
@@ -22,14 +22,43 @@ function Observer() {
   return <><span data-testid="status">{auth.status}</span><span>{auth.user?.display_name ?? 'Public visitor'}</span><button onClick={() => void auth.login('investor@example.com', 'long-password')}>Login</button></>
 }
 
+function LogoutObserver() {
+  const auth = useAuth()
+  return <><span data-testid="status">{auth.status}</span><button onClick={() => void auth.logout().catch(() => undefined)}>Logout</button></>
+}
+
 beforeEach(() => {
   vi.mocked(getSession).mockReset()
   vi.mocked(loginIdentity).mockReset()
+  vi.mocked(logoutIdentity).mockReset()
 })
 
 afterEach(() => cleanup())
 
 describe('AuthProvider', () => {
+  it.each([
+    new TypeError('Network unavailable'),
+    new AuthRequestError(403, 'CSRF_VALIDATION_FAILED', 'Request could not be verified'),
+    new AuthRequestError(500, 'REQUEST_FAILED', 'Request could not be completed'),
+  ])('preserves authenticated state when logout is not confirmed: %s', async (error) => {
+    vi.mocked(getSession).mockResolvedValue(session)
+    vi.mocked(logoutIdentity).mockRejectedValue(error)
+    render(<AuthProvider><LogoutObserver /></AuthProvider>)
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    await waitFor(() => expect(logoutIdentity).toHaveBeenCalledTimes(1))
+    expect(screen.getByTestId('status').textContent).toBe('authenticated')
+  })
+
+  it.each([204, 401])('clears the session after confirmed logout/expiry (%s)', async (status) => {
+    vi.mocked(getSession).mockResolvedValue(session)
+    if (status === 401) vi.mocked(logoutIdentity).mockRejectedValue(new AuthRequestError(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required'))
+    else vi.mocked(logoutIdentity).mockResolvedValue(undefined)
+    render(<AuthProvider><LogoutObserver /></AuthProvider>)
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'))
+    fireEvent.click(screen.getByRole('button', { name: 'Logout' }))
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('anonymous'))
+  })
   it('keeps public children rendered while session bootstrap is pending', () => {
     vi.mocked(getSession).mockReturnValue(new Promise(() => undefined))
     render(<AuthProvider><main>Public market analytics</main></AuthProvider>)

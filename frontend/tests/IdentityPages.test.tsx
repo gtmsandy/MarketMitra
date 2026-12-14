@@ -6,6 +6,7 @@ import { verifyAdminIdentity } from '../src/api/auth'
 import { useAuth } from '../src/auth/useAuth'
 import AdminPage from '../src/pages/AdminPage'
 import RegisterPage from '../src/pages/RegisterPage'
+import ProfilePage from '../src/pages/ProfilePage'
 
 vi.mock('../src/auth/useAuth', () => ({ useAuth: vi.fn() }))
 vi.mock('../src/api/auth', async (importOriginal) => {
@@ -23,6 +24,15 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('identity pages', () => {
+  it('shows a retryable error when backend logout fails', async () => {
+    const logout = vi.fn().mockRejectedValue(new TypeError('Network unavailable'))
+    vi.mocked(useAuth).mockReturnValue({ status: 'authenticated', user, csrfToken: 'csrf', login: vi.fn(), register: vi.fn(), logout, updateProfile: vi.fn() })
+    render(<MemoryRouter><ProfilePage /></MemoryRouter>)
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Sign out could not be confirmed. Please try again.')
+    expect(screen.getByRole('heading', { name: 'Your profile' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign out' }).hasAttribute('disabled')).toBe(false)
+  })
   it('rejects mismatched registration passwords before any request', () => {
     const register = vi.fn()
     vi.mocked(useAuth).mockReturnValue({ status: 'anonymous', user: null, csrfToken: null, login: vi.fn(), register, logout: vi.fn(), updateProfile: vi.fn() })

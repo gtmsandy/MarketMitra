@@ -251,7 +251,7 @@ def test_auth_cors_preflight_allows_authenticated_delete_mutations(
     assert "DELETE" in response.headers["access-control-allow-methods"]
 
 
-def test_session_bootstrap_rotates_csrf_and_rejects_the_previous_token(
+def test_session_bootstrap_is_stable_across_tabs_and_preserves_the_cookie(
     identity_client: TestClient,
     identity_session_factory: sessionmaker[Session],
 ) -> None:
@@ -270,26 +270,16 @@ def test_session_bootstrap_rotates_csrf_and_rejects_the_previous_token(
     bootstrap = identity_client.get("/api/v1/auth/session")
 
     assert bootstrap.status_code == 200
-    rotated_csrf = bootstrap.json()["csrf_token"]
-    rotated_cookie = bootstrap.cookies.get("marketmitra_session")
-    assert rotated_cookie
-    assert rotated_cookie != original_cookie
-    assert rotated_csrf != original_csrf
+    stable_csrf = bootstrap.json()["csrf_token"]
+    assert stable_csrf == original_csrf
+    assert "marketmitra_session" not in bootstrap.headers.get("set-cookie", "")
     with identity_session_factory() as session:
         sessions = session.scalars(
             select(UserSession).order_by(UserSession.created_at)
         ).all()
-        assert len(sessions) == 2
-        assert sessions[0].revocation_reason == "ROTATED"
-        assert sessions[1].rotation_predecessor_id == sessions[0].id
+        assert len(sessions) == 1
+        assert sessions[0].revocation_reason is None
 
-    identity_client.cookies.set(
-        "marketmitra_session", original_cookie, path="/api/v1"
-    )
-    assert identity_client.get("/api/v1/auth/session").status_code == 401
-    identity_client.cookies.set(
-        "marketmitra_session", rotated_cookie, path="/api/v1"
-    )
     rejected = identity_client.post(
         "/api/v1/auth/logout",
         headers={
@@ -297,16 +287,8 @@ def test_session_bootstrap_rotates_csrf_and_rejects_the_previous_token(
             "X-CSRF-Token": original_csrf,
         },
     )
-    assert rejected.status_code == 403
-    accepted = identity_client.post(
-        "/api/v1/auth/logout",
-        headers={
-            "Origin": "http://localhost:5173",
-            "X-CSRF-Token": rotated_csrf,
-        },
-    )
-    assert accepted.status_code == 204
-    assert "Max-Age=0" in accepted.headers["set-cookie"]
+    assert rejected.status_code == 204
+    assert "Max-Age=0" in rejected.headers["set-cookie"]
 
 
 def test_login_rate_limit_is_bounded_and_generic(
@@ -397,7 +379,7 @@ def test_expired_session_is_revoked_and_cookie_is_cleared(
     response = identity_client.get("/api/v1/auth/session")
 
     assert response.status_code == 401
-    assert "Max-Age=0" in response.headers["set-cookie"]
+    assert "set-cookie" not in response.headers
     with identity_session_factory() as session:
         stored = session.scalar(select(UserSession))
         assert stored is not None
@@ -491,9 +473,9 @@ def test_logout_all_revokes_every_active_session(
     assert response.status_code == 204
     with identity_session_factory() as session:
         sessions = session.scalars(select(UserSession)).all()
-        assert len(sessions) == 3
+        assert len(sessions) == 2
         reasons = [stored.revocation_reason for stored in sessions]
-        assert reasons.count("ROTATED") == 1
+        assert reasons.count("ROTATED") == 0
         assert reasons.count("USER_LOGOUT_ALL") == 2
 
 

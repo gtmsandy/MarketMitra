@@ -19,9 +19,9 @@ from app.identity.service import (
     logout_session,
     register_identity,
     resolve_session,
-    rotate_session,
     update_profile,
 )
+from app.identity.security import derive_csrf_token
 from app.models.identity import (
     AuthSessionResponse,
     ErrorResponse,
@@ -34,6 +34,7 @@ from app.security import auth_rate_limiter
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 _COOKIE_MAX_AGE_SECONDS = 12 * 60 * 60
+_CSRF_COOKIE_NAME = "marketmitra_csrf"
 
 
 def _user_response(grant: SessionGrant) -> IdentityUserResponse:
@@ -46,10 +47,10 @@ def _user_response(grant: SessionGrant) -> IdentityUserResponse:
     )
 
 
-def _response(grant: SessionGrant) -> AuthSessionResponse:
+def _response(grant: SessionGrant, csrf_token: str | None = None) -> AuthSessionResponse:
     return AuthSessionResponse(
         user=_user_response(grant),
-        csrf_token=grant.csrf_token,
+        csrf_token=csrf_token if csrf_token is not None else grant.csrf_token,
         expires_at=grant.session.absolute_expires_at,
     )
 
@@ -66,10 +67,28 @@ def _set_session_cookie(response: Response, grant: SessionGrant) -> None:
     )
 
 
+def _set_csrf_cookie(response: Response, csrf_token: str) -> None:
+    response.set_cookie(
+        key=_CSRF_COOKIE_NAME,
+        value=csrf_token,
+        max_age=_COOKIE_MAX_AGE_SECONDS,
+        httponly=False,
+        secure=get_application_environment() == "production",
+        samesite="lax",
+        path="/api/v1",
+    )
+
+
 def _clear_session_cookie(response: Response) -> None:
     response.delete_cookie(
         key=SESSION_COOKIE_NAME,
         httponly=True,
+        secure=get_application_environment() == "production",
+        samesite="lax",
+        path="/api/v1",
+    )
+    response.delete_cookie(
+        key=_CSRF_COOKIE_NAME,
         secure=get_application_environment() == "production",
         samesite="lax",
         path="/api/v1",
@@ -129,6 +148,7 @@ def register(
         )
 
     _set_session_cookie(response, grant)
+    _set_csrf_cookie(response, grant.csrf_token)
     return _response(grant)
 
 
@@ -158,6 +178,7 @@ def login(
         )
 
     _set_session_cookie(response, grant)
+    _set_csrf_cookie(response, grant.csrf_token)
     return _response(grant)
 
 
@@ -176,18 +197,19 @@ def current_session(
     )
     if grant is None:
         session.commit()
-        error = _error(
+        return _error(
             status.HTTP_401_UNAUTHORIZED,
             "AUTHENTICATION_REQUIRED",
             "Authentication is required",
         )
-        _clear_session_cookie(error)
-        return error
-    grant = rotate_session(session, grant)
+    # Bootstrap is intentionally non-rotating. The CSRF cookie is shared by
+    # tabs, so each tab can receive the same server-validated token without
+    # revoking a sibling tab's session.
     session.commit()
-    _set_session_cookie(response, grant)
+    csrf_token = derive_csrf_token(grant.session_token)
+    _set_csrf_cookie(response, csrf_token)
     response.headers["Cache-Control"] = "no-store"
-    return _response(grant)
+    return _response(grant, csrf_token)
 
 
 def _authenticated_mutation(
@@ -208,7 +230,9 @@ def _authenticated_mutation(
 
     origin = request.headers.get("origin")
     csrf_token = request.headers.get("x-csrf-token")
-    if origin not in get_cors_origins() or not csrf_matches(grant.session, csrf_token):
+    if origin not in get_cors_origins() or not csrf_matches(
+        grant.session, csrf_token, grant.session_token
+    ):
         session.rollback()
         return _error(
             status.HTTP_403_FORBIDDEN,
@@ -226,8 +250,6 @@ def _authenticated_mutation(
 def logout(request: Request, session: IdentitySession) -> Response:
     grant = _authenticated_mutation(request, session)
     if isinstance(grant, JSONResponse):
-        if grant.status_code == status.HTTP_401_UNAUTHORIZED:
-            _clear_session_cookie(grant)
         return grant
     logout_session(session, grant)
     session.commit()
@@ -244,8 +266,6 @@ def logout(request: Request, session: IdentitySession) -> Response:
 def logout_all(request: Request, session: IdentitySession) -> Response:
     grant = _authenticated_mutation(request, session)
     if isinstance(grant, JSONResponse):
-        if grant.status_code == status.HTTP_401_UNAUTHORIZED:
-            _clear_session_cookie(grant)
         return grant
     logout_all_sessions(session, grant)
     session.commit()
@@ -271,8 +291,6 @@ def update_own_profile(
 ) -> IdentityUserResponse | JSONResponse:
     grant = _authenticated_mutation(request, session)
     if isinstance(grant, JSONResponse):
-        if grant.status_code == status.HTTP_401_UNAUTHORIZED:
-            _clear_session_cookie(grant)
         return grant
     update_profile(session, grant, payload.display_name)
     session.commit()

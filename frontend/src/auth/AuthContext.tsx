@@ -60,9 +60,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       await logoutIdentity(csrfToken)
-    } finally {
-      clearSession()
+    } catch (error) {
+      if (!(error instanceof AuthRequestError) || error.status !== 401) throw error
     }
+    clearSession()
   }, [clearSession, csrfToken])
 
   const updateProfile = useCallback(async (displayName: string) => {
