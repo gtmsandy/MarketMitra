@@ -141,7 +141,9 @@ def create_transaction(session: Session, owner_id: UUID, portfolio_id: UUID, pay
 
 def holdings_and_summary(session: Session, owner_id: UUID, portfolio_id: UUID, as_of: date):
     portfolio = _owned(session, owner_id, portfolio_id)
-    rows = _accounting_rows(session, portfolio.id)
+    # Historical valuations must replay only transactions known at the requested
+    # date. Including future ledger entries would make an as-of report look ahead.
+    rows = [row for row in _accounting_rows(session, portfolio.id) if row.trade_date <= as_of]
     state = replay_transactions([_accounting(row) for row in rows])
     active = [holding for holding in state.holdings.values() if holding.quantity > 0]
     valuations: dict[str, ValuationObservation] = {}
