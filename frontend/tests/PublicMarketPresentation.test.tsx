@@ -87,6 +87,15 @@ beforeEach(() => {
 afterEach(() => cleanup())
 
 describe('historical market presentation', () => {
+  it('renders the overview before slow secondary requests and isolates secondary failures', async () => {
+    vi.mocked(getTopGainers).mockReturnValue(new Promise(() => undefined))
+    vi.mocked(getTopLosers).mockRejectedValue(new Error('unavailable'))
+    render(<MemoryRouter><DashboardPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', {name:'NEPSE Market Summary'})).toBeTruthy()
+    expect(screen.getByRole('status', {name:'Loading gainers'})).toBeTruthy()
+    expect(screen.getByRole('status', {name:'Losers unavailable'})).toBeTruthy()
+    expect(screen.getByText('2,786.42')).toBeTruthy()
+  })
   it('labels an open historical session as snapshot context, not current market state', () => {
     render(
       <MemoryRouter>

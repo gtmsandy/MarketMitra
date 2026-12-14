@@ -94,9 +94,17 @@ describe('AuthProvider', () => {
   })
 
   it('settles as anonymous when no session cookie is valid', async () => {
-    vi.mocked(getSession).mockRejectedValue(new Error('401'))
+    vi.mocked(getSession).mockRejectedValue(new AuthRequestError(401, 'AUTHENTICATION_REQUIRED', 'Authentication is required'))
     render(<AuthProvider><Observer /></AuthProvider>)
     await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('anonymous'))
     expect(screen.getByText('Public visitor')).toBeTruthy()
+  })
+
+  it.each([new TypeError('Network unavailable'), new AuthRequestError(503, 'UNAVAILABLE', 'Unavailable'), new AuthRequestError(429, 'LIMIT', 'Try later')])('does not interpret a temporary bootstrap failure as expiry: %s', async error => {
+    vi.mocked(getSession).mockRejectedValueOnce(error).mockResolvedValueOnce(session)
+    render(<AuthProvider><Observer /></AuthProvider>)
+    fireEvent.click(await screen.findByRole('button', {name: 'Retry session'}))
+    expect(screen.getByTestId('status').textContent).toBe('checking')
+    await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('authenticated'))
   })
 })

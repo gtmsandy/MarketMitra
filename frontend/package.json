@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "test": "vitest run --configLoader runner --no-fsModuleCache",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/check-initial-bundle.mjs",
     "lint": "oxlint",
     "typecheck:app": "tsc -p tsconfig.app.json --noEmit",
     "typecheck:tooling": "tsc -p tsconfig.node.json --noEmit",

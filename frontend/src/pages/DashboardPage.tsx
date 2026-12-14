@@ -27,92 +27,64 @@ import {
 } from '../utils/formatters'
 import { useLiveMarket } from '../live/useLiveMarket'
 
-type DashboardData = {
-  overview: MarketOverview
-  gainers: MarketMover[]
-  losers: MarketMover[]
-  breadth: MarketBreadth | null
-}
-
 function DashboardPage() {
   const live = useLiveMarket()
-  const [dashboardData, setDashboardData] = useState<DashboardData | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [overview, setOverview] = useState<MarketOverview | null>(null)
+  const [gainers, setGainers] = useState<MarketMover[] | null>(null)
+  const [losers, setLosers] = useState<MarketMover[] | null>(null)
+  const [breadth, setBreadth] = useState<MarketBreadth | null>(null)
+  const [secondaryErrors, setSecondaryErrors] = useState<string[]>([])
   const [hasError, setHasError] = useState(false)
   const isRefreshingRef = useRef(false)
+  const generation = useRef(0)
 
   const loadDashboard = useCallback(async () => {
-    setIsLoading(true)
-    setHasError(false)
-
-    try {
-      const [overview, gainers, losers, breadth] =
-        await Promise.all([
-          getMarketOverview(),
-          getTopGainers(),
-          getTopLosers(),
-          getMarketBreadth().catch(() => null),
-        ])
-
-      setDashboardData({ overview, gainers, losers, breadth })
-    } catch {
-      setDashboardData(null)
-      setHasError(true)
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-
-  const refreshData = useCallback(async () => {
     if (isRefreshingRef.current) return
     isRefreshingRef.current = true
-    try {
-      const [overview, gainers, losers, breadth] =
-        await Promise.all([
-          getMarketOverview(),
-          getTopGainers(),
-          getTopLosers(),
-          getMarketBreadth().catch(() => null),
-        ])
-
-      setDashboardData({ overview, gainers, losers, breadth })
-    } catch {
-      // Background poll failure: preserve existing dashboard state without disruption
-    } finally {
-      isRefreshingRef.current = false
-    }
+    const current = ++generation.current
+    const active = () => current === generation.current
+    setHasError(false)
+    setSecondaryErrors([])
+    const failed = (section: string) => { if (active()) setSecondaryErrors(previous => [...previous, section]) }
+    await Promise.allSettled([
+      getMarketOverview().then(data => { if (active()) setOverview(data) }).catch(() => { if (active()) setHasError(true) }),
+      getTopGainers().then(data => { if (active()) setGainers(data) }).catch(() => failed('Gainers')),
+      getTopLosers().then(data => { if (active()) setLosers(data) }).catch(() => failed('Losers')),
+      getMarketBreadth().then(data => { if (active()) setBreadth(data) }).catch(() => failed('Breadth')),
+    ])
+    if (active()) isRefreshingRef.current = false
   }, [])
 
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadDashboard() }, 0)
-    return () => window.clearTimeout(timer)
+    return () => { window.clearTimeout(timer); generation.current += 1; isRefreshingRef.current = false }
   }, [loadDashboard])
 
   // Auto-refresh: 30s polling only when market status is OPEN
   useEffect(() => {
-    if (!dashboardData || dashboardData.overview.market_status.toUpperCase() !== 'OPEN') {
+    if (!overview || overview.data_freshness === 'HISTORICAL' || overview.market_status.toUpperCase() !== 'OPEN') {
       return
     }
     const timer = setInterval(() => {
-      void refreshData()
+      void loadDashboard()
     }, 30000)
     return () => clearInterval(timer)
-  }, [dashboardData, refreshData])
-  if (isLoading) {
+  }, [overview, loadDashboard])
+  if (!overview && !hasError) {
     return <LoadingState />
   }
 
-  if (hasError || !dashboardData) {
+  if (!overview) {
     return <ErrorState onRetry={() => void loadDashboard()} />
   }
 
-  const { overview, gainers, losers, breadth } = dashboardData
   const liveIndex = live.state?.index ?? overview.nepse_index
   const liveBreadth = live.state && Object.keys(live.state.quotes).length ? (() => { const qs=Object.values(live.state!.quotes); const a=qs.filter(q=>(q.change_percent??0)>0).length; const d=qs.filter(q=>(q.change_percent??0)<0).length; const u=qs.length-a-d; const t=qs.length; return {observation_date:'CURRENT', advancing_count:a, declining_count:d, unchanged_count:u, total_count:t, advance_decline_ratio:d?a/d:null, advancing_percent:t?a*100/t:0, declining_percent:t?d*100/t:0, unchanged_percent:t?u*100/t:0} })() : breadth
   const indexChange = `${formatSignedNumber(overview.index_change)} (${formatPercentage(overview.index_change_percent)})`
 
   return (
     <main className="dashboard-content">
+      {(hasError || secondaryErrors.length > 0) && <p role="status">Some market sections could not refresh. Previously loaded data is retained. <button onClick={() => void loadDashboard()}>Retry</button></p>}
       <section className="overview-section" aria-labelledby="market-overview-heading">
         <div className="section-heading">
           <div>
@@ -152,12 +124,12 @@ function DashboardPage() {
       </section>
 
       <div className="dashboard-analytics-grid">
-        <MarketBreadthCard breadth={liveBreadth} />
+        {breadth || liveBreadth || secondaryErrors.includes('Breadth') ? <MarketBreadthCard breadth={liveBreadth ?? breadth} /> : <div className="loading-card" role="status" aria-label="Loading market breadth" />}
       </div>
 
       <section className="market-tables" aria-label="Market activity">
-        <MarketMoversTable title="Top Equity Gainers" rows={gainers} limit={10} />
-        <MarketMoversTable title="Top Equity Losers" rows={losers} limit={10} />
+        {gainers ? <MarketMoversTable title="Top Equity Gainers" rows={gainers} limit={10} /> : <div className="loading-table" role="status" aria-label={secondaryErrors.includes('Gainers') ? 'Gainers unavailable' : 'Loading gainers'} />}
+        {losers ? <MarketMoversTable title="Top Equity Losers" rows={losers} limit={10} /> : <div className="loading-table" role="status" aria-label={secondaryErrors.includes('Losers') ? 'Losers unavailable' : 'Loading losers'} />}
       </section>
       <section className="dashboard-action-grid" aria-label="More market analytics">
         <Link className="dashboard-action-card" to="/market/movers"><strong>All market movers</strong><span>Gainers, losers and most active equities</span></Link>

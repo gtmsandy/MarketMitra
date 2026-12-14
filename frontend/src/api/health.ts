@@ -35,3 +35,7 @@ export type HealthResponse = {
 export async function getHealth(): Promise<HealthResponse> {
   return fetchJson('/api/v1/health')
 }
+
+export function getLiveAvailability(): Promise<Pick<HealthResponse, 'enabled' | 'configured'>> {
+  return fetchJson('/api/v1/health/live-config')
+}

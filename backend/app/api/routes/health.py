@@ -13,12 +13,23 @@ from sqlalchemy import text
 from app.core.config import (
     get_database_url,
     get_market_data_source,
+    is_live_market_enabled,
     validate_runtime_config,
 )
 from app.core.freshness import calculate_data_freshness
 from app.core.market_schedule import get_market_status
 
 router = APIRouter(tags=["health"])
+
+
+@router.get("/health/live-config")
+def get_live_configuration() -> dict[str, bool]:
+    """Public feature discovery without connecting to PostgreSQL."""
+    return {
+        "enabled": is_live_market_enabled(),
+        "configured": bool(os.getenv("NEPSE_LIVE_API_URL"))
+        or os.getenv("LIVE_MARKET_PROVIDER", "").lower() == "replay",
+    }
 
 
 class LivenessResponse(BaseModel):
