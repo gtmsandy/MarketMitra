@@ -15,7 +15,7 @@ from app.core.config import (
     is_live_market_enabled,
     validate_runtime_config,
 )
-from app.identity.access import IdentityAccessError, SESSION_COOKIE_NAME
+from app.identity.access import IdentityAccessError
 from app.security import RuntimeSecurityMiddleware
 
 
@@ -50,14 +50,6 @@ async def identity_access_error_handler(_, exc: IdentityAccessError) -> JSONResp
         status_code=exc.status_code,
         content={"error": {"code": exc.code, "message": exc.message}},
     )
-    if exc.status_code == 401:
-        response.delete_cookie(
-            SESSION_COOKIE_NAME,
-            path="/api/v1",
-            httponly=True,
-            secure=get_application_environment() == "production",
-            samesite="lax",
-        )
     return response
 
 app.add_middleware(RuntimeSecurityMiddleware)

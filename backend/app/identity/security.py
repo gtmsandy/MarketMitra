@@ -6,6 +6,7 @@ import hashlib
 import hmac
 import secrets
 import unicodedata
+import base64
 
 from argon2 import PasswordHasher, Type
 from argon2.exceptions import InvalidHashError, VerificationError, VerifyMismatchError
@@ -63,6 +64,14 @@ def generate_secret() -> str:
 
 def digest_secret(secret: str) -> bytes:
     return hashlib.sha256(secret.encode("ascii")).digest()
+
+
+def derive_csrf_token(session_token: str) -> str:
+    """Derive a stable CSRF token bound to the opaque session secret."""
+    digest = hashlib.sha256(
+        b"marketmitra-csrf-v1:" + session_token.encode("ascii")
+    ).digest()
+    return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
 def verifier_matches(expected_verifier: bytes, candidate_secret: str) -> bool:

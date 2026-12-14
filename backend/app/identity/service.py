@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.db.models import SecurityAuditEvent, User, UserSession
 from app.identity.security import (
     digest_secret,
+    derive_csrf_token,
     generate_secret,
     hash_password,
     password_needs_rehash,
@@ -95,7 +96,7 @@ def _create_session(session: Session, user: User, now: datetime) -> SessionGrant
         _revoke(oldest, now, "SESSION_LIMIT")
 
     session_token = generate_secret()
-    csrf_token = generate_secret()
+    csrf_token = derive_csrf_token(session_token)
     identity_session = UserSession(
         user=user,
         token_verifier=digest_secret(session_token),
@@ -212,7 +213,7 @@ def resolve_session(
         now + SESSION_IDLE_DURATION,
         _as_utc(identity_session.absolute_expires_at),
     )
-    csrf_token = generate_secret() if rotate_csrf else ""
+    csrf_token = derive_csrf_token(session_token) if rotate_csrf else ""
     if rotate_csrf:
         identity_session.csrf_verifier = digest_secret(csrf_token)
     return SessionGrant(user, identity_session, session_token, csrf_token)
@@ -223,7 +224,7 @@ def rotate_session(session: Session, grant: SessionGrant) -> SessionGrant:
     now = _as_utc(grant.session.last_activity_at)
     _revoke(grant.session, now, "ROTATED")
     session_token = generate_secret()
-    csrf_token = generate_secret()
+    csrf_token = derive_csrf_token(session_token)
     absolute_expires_at = _as_utc(grant.session.absolute_expires_at)
     successor = UserSession(
         user=grant.user,
@@ -247,9 +248,17 @@ def rotate_session(session: Session, grant: SessionGrant) -> SessionGrant:
     return SessionGrant(grant.user, successor, session_token, csrf_token)
 
 
-def csrf_matches(identity_session: UserSession, candidate: str | None) -> bool:
-    return bool(candidate) and verifier_matches(
-        identity_session.csrf_verifier, candidate or ""
+def csrf_matches(
+    identity_session: UserSession,
+    candidate: str | None,
+    session_token: str | None = None,
+) -> bool:
+    if not candidate:
+        return False
+    if verifier_matches(identity_session.csrf_verifier, candidate):
+        return True
+    return bool(session_token) and verifier_matches(
+        digest_secret(derive_csrf_token(session_token or "")), candidate
     )
 
 
