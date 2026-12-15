@@ -7,7 +7,7 @@ import {
 } from 'react'
 
 import { apiBaseUrl } from '../api/client'
-import { getHealth } from '../api/health'
+import { getLiveAvailability } from '../api/health'
 import { toWebSocketUrl } from '../config/runtime'
 
 export type LiveConnectionState =
@@ -235,7 +235,7 @@ export function LiveMarketProvider({ children }: { children: ReactNode }) {
 
     const checkLiveAvailability = async (attempt: number) => {
       try {
-        const health = await getHealth()
+        const health = await getLiveAvailability()
         if (disposed) {
           return
         }

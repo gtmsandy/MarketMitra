@@ -16,6 +16,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<IdentityUser | null>(null)
   const [csrfToken, setCsrfToken] = useState<string | null>(null)
   const bootstrapPromise = useRef<ReturnType<typeof getSession> | null>(null)
+  const [bootstrapError, setBootstrapError] = useState(false)
+  const [bootstrapAttempt, setBootstrapAttempt] = useState(0)
 
   const clearSession = useCallback(() => {
     setUser(null)
@@ -29,8 +31,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(session.user)
       setCsrfToken(session.csrf_token)
       setStatus('authenticated')
-    }).catch(() => clearSession())
-  }, [clearSession])
+    }).catch(error => {
+      if (error instanceof AuthRequestError && error.status === 401) clearSession()
+      else setBootstrapError(true)
+    })
+  }, [clearSession, bootstrapAttempt])
 
   const awaitBootstrap = useCallback(async () => {
     if (!bootstrapPromise.current) return
@@ -38,6 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const applySession = useCallback((session: Awaited<ReturnType<typeof getSession>>) => {
+    setBootstrapError(false)
     setUser(session.user)
     setCsrfToken(session.csrf_token)
     setStatus('authenticated')
@@ -77,5 +83,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [clearSession, csrfToken])
 
   const value = useMemo(() => ({ status, user, csrfToken, login, register, logout, updateProfile }), [status, user, csrfToken, login, register, logout, updateProfile])
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return <AuthContext.Provider value={value}>
+    {bootstrapError && <div role="status">Unable to verify your session. Public research remains available. <button onClick={() => {
+      bootstrapPromise.current = null
+      setBootstrapError(false)
+      setBootstrapAttempt(attempt => attempt + 1)
+    }}>Retry session</button></div>}
+    {children}
+  </AuthContext.Provider>
 }

@@ -2,12 +2,12 @@ import { StrictMode } from 'react'
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { getHealth, type HealthResponse } from '../src/api/health'
+import { getLiveAvailability as getHealth, type HealthResponse } from '../src/api/health'
 import { LiveMarketProvider } from '../src/live/LiveMarketContext'
 import { useLiveMarket } from '../src/live/useLiveMarket'
 
 vi.mock('../src/api/health', () => ({
-  getHealth: vi.fn(),
+  getLiveAvailability: vi.fn(),
 }))
 
 const getHealthMock = vi.mocked(getHealth)

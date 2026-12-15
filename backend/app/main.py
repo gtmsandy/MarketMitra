@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
-from fastapi.staticfiles import StaticFiles
+from app.static_assets import HashedStaticFiles
 
 from app.api.router import api_router
 from app.core.config import (
@@ -70,7 +70,7 @@ app.include_router(api_router, prefix="/api/v1")
 # a frontend build.
 _FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if _FRONTEND_DIST.is_dir():
-    app.mount("/assets", StaticFiles(directory=_FRONTEND_DIST / "assets"), name="assets")
+    app.mount("/assets", HashedStaticFiles(directory=_FRONTEND_DIST / "assets"), name="assets")
 
     @app.get("/{path:path}", include_in_schema=False)
     async def frontend_fallback(path: str):
@@ -78,5 +78,5 @@ if _FRONTEND_DIST.is_dir():
             return JSONResponse({"detail": "Not Found"}, status_code=404)
         requested = (_FRONTEND_DIST / path).resolve()
         if requested.is_file() and _FRONTEND_DIST in requested.parents:
-            return FileResponse(requested)
-        return FileResponse(_FRONTEND_DIST / "index.html")
+            return FileResponse(requested, headers={"Cache-Control": "no-cache"})
+        return FileResponse(_FRONTEND_DIST / "index.html", headers={"Cache-Control": "no-cache"})

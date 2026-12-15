@@ -15,8 +15,19 @@ import type {
   StockScreenerResponse,
 } from '../types/market'
 
+// One public overview entry; no identity/portfolio responses or browser storage.
+// Coalesce concurrent consumers and retain historical snapshots for five seconds.
+let overviewRequest: Promise<MarketOverview> | undefined
+let overviewCache: { value: MarketOverview; expires: number } | undefined
 export function getMarketOverview(): Promise<MarketOverview> {
-  return fetchJson('/api/v1/market/overview')
+  if (overviewCache && overviewCache.expires > Date.now()) return Promise.resolve(overviewCache.value)
+  if (!overviewRequest) {
+    overviewRequest = fetchJson<MarketOverview>('/api/v1/market/overview').then(value => {
+      overviewCache = value.data_freshness === 'HISTORICAL' ? { value, expires: Date.now() + 5000 } : undefined
+      return value
+    }).finally(() => { overviewRequest = undefined })
+  }
+  return overviewRequest
 }
 
 export function getTopGainers(): Promise<MarketMover[]> {

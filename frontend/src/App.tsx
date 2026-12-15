@@ -1,22 +1,24 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 
 import AppHeader from './components/AppHeader'
 import DashboardPage from './pages/DashboardPage'
-import StockDetailPage from './pages/StockDetailPage'
-import MarketMoversPage from './pages/MarketMoversPage'
-import SectorPerformancePage from './pages/SectorPerformancePage'
-import MarketHeatmapPage from './pages/MarketHeatmapPage'
-import NotFoundPage from './pages/NotFoundPage'
-import LoginPage from './pages/LoginPage'
-import RegisterPage from './pages/RegisterPage'
-import ProfilePage from './pages/ProfilePage'
-import AdminPage from './pages/AdminPage'
-import WatchlistsPage from './pages/WatchlistsPage'
-import ScreenerPage from './pages/ScreenerPage'
-import PortfolioPage from './pages/PortfolioPage'
+import LoadingState from './components/LoadingState'
 import { getMarketOverview } from './api/market'
 import type { MarketOverview } from './types/market'
+
+const StockDetailPage = lazy(() => import('./pages/StockDetailPage'))
+const MarketMoversPage = lazy(() => import('./pages/MarketMoversPage'))
+const SectorPerformancePage = lazy(() => import('./pages/SectorPerformancePage'))
+const MarketHeatmapPage = lazy(() => import('./pages/MarketHeatmapPage'))
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'))
+const LoginPage = lazy(() => import('./pages/LoginPage'))
+const RegisterPage = lazy(() => import('./pages/RegisterPage'))
+const ProfilePage = lazy(() => import('./pages/ProfilePage'))
+const AdminPage = lazy(() => import('./pages/AdminPage'))
+const WatchlistsPage = lazy(() => import('./pages/WatchlistsPage'))
+const ScreenerPage = lazy(() => import('./pages/ScreenerPage'))
+const PortfolioPage = lazy(() => import('./pages/PortfolioPage'))
 
 function App() {
   const [overview, setOverview] = useState<MarketOverview | null>(null)
@@ -31,6 +33,7 @@ function App() {
     <BrowserRouter>
       <div className="dashboard">
         <AppHeader overview={overview} />
+        <Suspense fallback={<LoadingState />}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />
           <Route path="/market/movers" element={<MarketMoversPage />} />
@@ -46,6 +49,7 @@ function App() {
           <Route path="/admin" element={<AdminPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Routes>
+        </Suspense>
       </div>
     </BrowserRouter>
   )
